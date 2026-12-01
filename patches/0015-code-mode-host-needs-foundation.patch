@@ -1,0 +1,17 @@
+diff --git a/codex-rs/code-mode-host/build.rs b/codex-rs/code-mode-host/build.rs
+new file mode 100644
+index 0000000..0000000
+--- /dev/null
++++ b/codex-rs/code-mode-host/build.rs
+@@ -0,0 +1,11 @@
++/// Mavergreen: codex-code-mode-host sends Objective-C messages to Foundation classes (NSString,
++/// NSError, NSData, NSPropertyListSerialization), through objc2-foundation and os_info. It looks
++/// them up at run time, so no symbol keeps the Foundation that objc2-foundation's #[link] asks
++/// for, and the linker drops it. On Mac OS X 10.9 none of the libraries the host does link loads
++/// Foundation, so those classes are nil. The host's own link names it as needed, only when the
++/// target (not the host) is macOS.
++fn main() {
++    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
++        println!("cargo:rustc-link-arg-bins=-Wl,-needed_framework,Foundation");
++    }
++}

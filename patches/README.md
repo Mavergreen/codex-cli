@@ -5,7 +5,7 @@ pinned in `components/codex/version`. Each patch also applies on its own to that
 --check` runs on all of them before any is applied. A new patch is added only for an
 incompatibility measured on Mac OS X 10.9, or to make Codex update from this product's own builds
 rather than OpenAI's. Patches 0004 to 0007 are Wowfunhappy's; `PROVENANCE.md` says where each came
-from. 0008, 0009 and 0011 to 0014 are this product's own. 0001, 0002, 0003 and 0010 are removed,
+from. 0008, 0009 and 0011 to 0015 are this product's own. 0001, 0002, 0003 and 0010 are removed,
 and their numbers are not reused: "Removed patches"
 at the end says what each did and why it went.
 
@@ -205,6 +205,24 @@ at the end says what each did and why it went.
   builds as upstream's. Where NSWorkspace or a superclass already has the method, the provider adds
   nothing (Recaulk's `register.m` is add-only).
 - **When to reconsider:** when the floor rises past 10.15, or `webbrowser` stops sending the selector.
+
+## 0015-code-mode-host-needs-foundation.patch
+
+- **What:** a new `codex-rs/code-mode-host/build.rs` gives the crate's binaries
+  `-Wl,-needed_framework,Foundation` when the target (`CARGO_CFG_TARGET_OS`, never the host) is
+  macOS.
+- **Why:** `codex-code-mode-host` sends messages to Foundation classes: NSString, NSError and
+  NSData through objc2-foundation, and NSPropertyListSerialization through os_info's
+  `current_platform`. It looks the classes up at run time, so no symbol keeps the Foundation that
+  objc2-foundation's `#[link]` asks for, and the linker drops it. The host links libobjc,
+  CoreFoundation, CFNetwork, SystemConfiguration, Security, libSystem and libc++abi, and on 10.9
+  none of them loads Foundation: measured with `DYLD_PRINT_LIBRARIES` on the shipped 0.165 host,
+  and by Drydock's strict pass, whose floor closure from those load commands has no Foundation.
+  There the classes are nil and the sends do nothing.
+- **Invariant kept:** only the host's link gets the argument, not `codex` (which already links
+  Foundation) or `logs_client`. No Objective-C code changes.
+- **When to reconsider:** when objc2-foundation or the linker keeps Foundation itself, or the host
+  stops using Foundation classes.
 
 ## Removed patches
 

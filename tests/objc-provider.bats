@@ -402,6 +402,20 @@ hook_binary() {
   [ "$status" -ne 0 ]
 }
 
+# spec: patches/README.md "0015" -- codex-code-mode-host keeps Foundation, which 10.9 loads for no
+#       other library it links, and only its link gets the argument.
+@test "codex-code-mode-host's link names Foundation as needed; codex's and logs_client's do not" {
+  rust_toolchain
+  hook_args
+  hook_workspace
+  (cd "$ws" && git apply "$PRODUCT_ROOT/patches/0015-code-mode-host-needs-foundation.patch")
+  MAVERICKS_OBJC_LINK_ARGS_FILE="$args" run cargo_build
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  grep -qx -- -Wl,-needed_framework,Foundation "$links/codex_code_mode_host.args" || { cat "$links/codex_code_mode_host.args"; false; }
+  ! grep -q needed_framework "$links/codex.args" || { echo "codex has it"; false; }
+  ! grep -q needed_framework "$links/logs_client.args" || { echo "logs_client has it"; false; }
+}
+
 @test "the provider stays rooted through -dead_strip and consumer LTO" {
   hook_args
   set --
