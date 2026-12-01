@@ -176,6 +176,32 @@ build() {
   [ "$output" = "-vV" ]
 }
 
+@test "the wrapper keeps the objects a debug map names and drops the bitcode save-temps also leaves" {
+  out="$BATS_TEST_TMPDIR/deps"
+  mkdir -p "$out"
+  fake="$BATS_TEST_TMPDIR/fake-rustc"
+  # the stand-in rustc writes what -C save-temps leaves for a binary crate, and one other crate's file
+  cat > "$fake" <<'FR'
+#!/bin/sh
+d=$(printf '%s\n' "$@" | sed -n '/^--out-dir$/{n;p;}')
+for k in rcgu.o rcgu.bc rcgu.thin-lto-input.bc rcgu.thin-lto-after-import.bc; do : > "$d/codex-0123456789abcdef.dep.a-cgu.0.rcgu.o.$k"; done
+: > "$d/codex-0123456789abcdef"
+: > "$d/libother-fedcba9876543210.rlib.bc"
+FR
+  chmod +x "$fake"
+  run sh "$PRODUCT_ROOT/build/rustc-save-temps.sh" "$fake" --crate-name codex --out-dir "$out" -C extra-filename=-0123456789abcdef
+  [ "$status" -eq 0 ]
+  [ -f "$out/codex-0123456789abcdef.dep.a-cgu.0.rcgu.o.rcgu.o" ]
+  [ -f "$out/codex-0123456789abcdef" ]
+  [ -f "$out/libother-fedcba9876543210.rlib.bc" ]
+  [ -z "$(find "$out" -name 'codex-0123456789abcdef.*.bc')" ]
+}
+
+@test "the wrapper passes on rustc's failure" {
+  run sh "$PRODUCT_ROOT/build/rustc-save-temps.sh" sh -c 'exit 3' --crate-name codex
+  [ "$status" -eq 3 ]
+}
+
 @test "each shipped binary gets a dSYM after the link, beside the link map and never in the artifact" {
   run build cross
   succeeded
