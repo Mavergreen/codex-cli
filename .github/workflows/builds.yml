@@ -136,7 +136,7 @@ jobs:
             test "$(sysctl -n debug.recaulk_kfix.user_attach_trigger)" = 1
             sudo -n dmesg | grep 'RecaulkKernelFixes: user_attach_trigger: applied'
             /usr/local/bin/mavergreen check
-            (cd runtime-probes && shasum -a 256 -c SHA256SUMS)
+            (cd runtime-probes && shasum -a 256 -c SHA256SUMS) || exit 1
             chmod +x runtime-probes/mio-wake-probe runtime-probes/tokio-wait-probe
             sh runtime-probes/run-mio-tokio.sh --run-only "$PWD/runtime-probes"
             echo 'MIO_TOKIO_RUNTIME_PROOF_OK'
