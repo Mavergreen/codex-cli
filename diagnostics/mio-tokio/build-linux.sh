@@ -14,7 +14,7 @@ export CARGO_TARGET_DIR="$MAVERICKS_BUILD_ROOT/runtime-probes-target"
 mkdir -p "$out"
 for probe in mio-wake-probe tokio-wait-probe; do
   cp "$CARGO_TARGET_DIR/x86_64-apple-darwin/release/$probe" "$out/$probe"
-  [ "$("$LIPO" -archs "$out/$probe")" = x86_64 ] || { echo "wrong probe architecture: $probe" >&2; exit 1; }
+  [ "$("$LIPO" -archs "$out/$probe" | tr -d "[:space:]")" = x86_64 ] || { echo "wrong probe architecture: $probe" >&2; exit 1; }
   "$OTOOL" -L "$out/$probe" > "$out/$probe.dylibs"
   awk 'NR>1 { n++; if ($1!="/usr/lib/libSystem.B.dylib") bad=1 } END { exit bad || n!=1 }' "$out/$probe.dylibs" || {
     cat "$out/$probe.dylibs" >&2; echo "unexpected runtime dependency: $probe" >&2; exit 1;
