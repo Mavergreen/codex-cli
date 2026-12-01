@@ -22,21 +22,29 @@ at the end says what each did and why it went.
 
 ## 0006-seatbelt-policies.patch
 
-- **What:** `codex-rs/sandboxing/src/seatbelt_base_policy.sbpl` and
-  `seatbelt_preferences_policy.sbpl` are rewritten so 10.9's Seatbelt can parse them, and
-  `seatbelt_tests.rs` gains `generated_seatbelt_profile_is_accepted_by_sandbox_exec`, which runs
-  the generated profile through `sandbox-exec`.
+- **What:** `codex-rs/sandboxing/src/seatbelt_base_policy.sbpl`,
+  `seatbelt_preferences_policy.sbpl`, `seatbelt_network_policy.sbpl` and
+  `seatbelt_read_only_platform_defaults.sbpl` are made readable by 10.9's Seatbelt.
+  `generated_seatbelt_profiles_are_accepted_by_sandbox_exec` runs 72 composed profiles through
+  the real `sandbox-exec`: read-only/workspace-write, unrestricted/restricted reads, network
+  disabled/enabled, three process/helper profiles, and direct/managed-proxy/Unix-socket rules.
+  The Mavericks release acceptance job also runs `tests/seatbelt-profiles-test.sh` against the
+  staged binary, checking process startup, read/write confinement and local TCP access.
   `base_policy_allows_kmp_registration_shm_read_create_and_unlink` now expects the guarded KMP
   rule.
 - **Why:** 10.9 rejects a target filter on `process-info*` and on `process-info-listpids`, and has
-  no `sysctl-name`, `ipc-posix-name-regex` or `ipc-posix-name-prefix` filter and no
-  `iokit-registry-entry-class`. Rust executables need `sysctl-read` at startup.
+  no `sysctl-name`, `sysctl-name-regex`, `ipc-posix-name-regex` or `ipc-posix-name-prefix` filter
+  and no `iokit-registry-entry-class`. Restricted-read defaults also use newer operations,
+  `path-ancestors` and `FSIOC_CAS_BSDFLAGS`. Rust executables need `sysctl-read` at startup.
 - **Invariant kept:** every newer-macOS rule stays behind `(if (defined? …))`. An unfiltered
   fallback is added only where 10.9 cannot parse the filter: `(allow sysctl-read)` when
   `sysctl-name` is undefined. The six target-filterable `process-info-*` operations keep the
   same-sandbox restriction; `process-info-listpids` is allowed without a target. This split, and
   `(literal "/dev/null")` for `(path "/dev/null")`, apply on every macOS release. Where
   `iokit-registry-entry-class` is undefined, it is defined as `iokit-user-client-class`.
+  Where `file-test-existence` is undefined, it uses the older `file-read-metadata` operation.
+  The base sysctl fallback already covers the network fragment, so that fragment needs no broader
+  fallback. Newer restricted-read operations are omitted only where their symbols are undefined.
 - **When to reconsider:** when the floor rises past 10.9, or upstream guards these rules itself.
 
 ## 0007-seatbelt-runtime-policy.patch
@@ -44,11 +52,16 @@ at the end says what each did and why it went.
 - **What:** `codex-rs/sandboxing/src/seatbelt.rs` puts the `xpc-service-name-prefix` mach-lookup
   deny and the `system-fcntl` deny behind `(if (defined? …))`. `seatbelt_daemon.rs` keeps the
   pathname-qualified unix-socket deny for the daemon directory when `ipc-posix-name-prefix` is
-  defined, and otherwise denies all outbound unix-socket connections.
+  defined, and otherwise denies all outbound unix-socket connections. Pathname-scoped Unix-socket
+  grants are likewise guarded: on 10.9 they grant no socket access. Directory unlink denies omit
+  their `vnode-type DIRECTORY` filter on 10.9, where that filter silently fails to match renames;
+  literal file roots retain replacement and deletion support.
 - **Why:** 10.9 defines neither `xpc-service-name-prefix` nor `system-fcntl`, and rejects pathname
-  filters nested inside `unix-socket`.
+  filters nested inside `unix-socket`. It also accepts `vnode-type DIRECTORY` in an unlink deny
+  without actually preventing directory renames; a real rename probe confirmed the bypass.
 - **Invariant kept:** newer-macOS rules stay behind `(if (defined? …))`. The 10.9 fallback for the
-  daemon socket is a broader deny, so the daemon boundary still holds.
+  daemon socket and directory unlink protections are broader denies, so the boundaries still hold.
+  Explicit Unix-socket allowlists are unavailable on 10.9 rather than expanded to unrestricted IPC.
 - **When to reconsider:** when the floor rises past 10.9, or upstream guards these rules itself.
 - **Trimmed:** Wowfunhappy's runtime patch also changed `codex-rs/cli/src/debug_sandbox.rs` to
   deny TIOCSTI by number. That section is dropped. At the pinned commit, `debug_sandbox.rs`

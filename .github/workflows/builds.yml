@@ -419,6 +419,7 @@ jobs:
             "$std/current/bin/codex-code-mode-host" --help >/dev/null
             [ ! -e /usr/local/mavergreen/bin/codex-code-mode-host ] || { echo "the host must not be exported"; exit 1; }
             "$codex" sandbox -- /usr/bin/true
+            CODEX_SANDBOX_TEST_BINARY="$std/current/bin/codex" sh tests/seatbelt-profiles-test.sh
             # the daemon copies the standalone release into its own package root, named for the build
             "$codex" app-server daemon start
             daemon_selected "$CX_ID"
