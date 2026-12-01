@@ -90,7 +90,7 @@ try:
         check(name, 'outside write denied', ['/usr/bin/touch', os.path.join(root, name)], False)
         check(name, 'outside read', ['/bin/cat', secret], not restricted)
         # Probe only the local listener; no external network or DNS is involved.
-        check(name, 'loopback network', ['/usr/bin/nc', '-z', '-w', '2', '127.0.0.1', str(port)], network)
+        check(name, 'loopback network', ['/usr/bin/nc', '-v', '-z', '-w', '2', '127.0.0.1', str(port)], network)
         check(name, 'workspace rename denied', ['/bin/mv', workspace, os.path.join(root, 'relocated-' + name)], False)
 finally:
     listener.close()
