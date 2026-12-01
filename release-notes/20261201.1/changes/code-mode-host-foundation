@@ -1,0 +1,1 @@
+On Mac OS X 10.9, the helper Codex runs its code in now loads Apple's Foundation framework, so the calls it makes into it work.
