@@ -33,6 +33,14 @@ for binary in codex codex-code-mode-host; do
   cp "$TARGET_DIR/x86_64-apple-darwin/release/$binary" "$ARTIFACT/$binary"
   chmod 755 "$ARTIFACT/$binary"
 done
+# spec: INGREDIENTS.md "Deviations" (limited debug info) -- each binary's dSYM, for the Objective-C gate
+#       alone: beside the link map, never in the artifact, the pkg or the archive
+DSYMS="$BUILD_ROOT/objc-$MODE/dsym"
+rm -rf "$DSYMS"
+mkdir -p "$DSYMS"
+for binary in codex codex-code-mode-host; do
+  "$CLANG_PREFIX/bin/dsymutil" "$ARTIFACT/$binary" -o "$DSYMS/$binary.dSYM" || exit 1
+done
 for notice in LICENSE NOTICE; do
   cp "$SOURCE/$notice" "$ARTIFACT/$notice"
   chmod 644 "$ARTIFACT/$notice"

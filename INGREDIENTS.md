@@ -301,6 +301,15 @@ a Codex bump updates it here along with the DIGEST in `components/codex/version`
   manifest query, which these reads then use.
 - **Biometric user verification reports unsupported** (0004), because it needs LocalAuthentication
   and Secure Enclave APIs, which 10.9 lacks. It cannot be turned on.
+- **Limited debug info.** Release builds use `debug = "limited"`, not upstream's `"line-tables-only"`
+  (`split-debuginfo` stays `"off"`), set by `build/codex-build-env.sh`. Drydock matches an
+  Objective-C send inside inlined code by the linkage names in DWARF, which line tables alone lack.
+  `build/rustc-save-temps.sh` keeps the post-LTO objects of `codex` and `codex-code-mode-host`, which
+  their debug maps name, and `build/build-codex.sh` runs `dsymutil` on each binary after the link,
+  into `objc-MODE/dsym/`. The dSYMs are for the Objective-C gate alone: never in the pkg or the
+  archive. Debug info is part of rustc's crate hash, so this changed the shipped code once, when it
+  was adopted; keeping the objects changes none (`__text` measured identical with and without).
+  Reconsider when Drydock can match inlined code without linkage names.
 
 ## Versioning
 

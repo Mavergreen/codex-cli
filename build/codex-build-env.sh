@@ -123,6 +123,11 @@ codex_build_env() {
   #           and a modern Mac's Homebrew one would do the same. With every probe failing, lzma-sys
   #           and aws-lc-sys build their bundled sources with clang-22, as the other -sys crates do.
   export PKG_CONFIG_x86_64_apple_darwin=/usr/bin/false
+  # spec: INGREDIENTS.md "Deviations" (limited debug info) -- Drydock matches inlined code by the
+  #       linkage names a limited profile's DWARF carries, read from a dSYM build-codex.sh makes after
+  #       the link. Upstream's profile has line tables only, and unsplit.
+  export CARGO_PROFILE_RELEASE_DEBUG=limited CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO=off
+  export RUSTC_WRAPPER="$MAVERICKS_BUILD_DIR/rustc-save-temps.sh"
 
   # platform: protoc-bin-vendored's macOS protoc needs libc++ symbols 10.9's /usr/lib/libc++ lacks,
   #           and Codex's build script runs it by a fixed path. On 10.9 the cargo process tree runs on
