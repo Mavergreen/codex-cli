@@ -65,6 +65,9 @@ SOURCE="$BUILD_ROOT/codex-src"
 MAP="$OBJC/linkmaps/codex.map"
 # spec: build/build-codex.sh -- the objects codex was linked from
 DEPS="$BUILD_ROOT/codex-$MODE-target/x86_64-apple-darwin/release/deps"
+# spec: build/build-codex.sh -- each binary's dSYM, made after the link, through which Drydock matches
+#       inlined code
+DSYMS="$OBJC/dsym"
 # spec: build/objc-reviewed-dir.sh -- the rows for binaries built on this host
 RDIR=$(sh "$HERE/objc-reviewed-dir.sh") || fail "no reviewed rows for a build on this host"
 REVIEWED="$RDIR/codex-reviewed-evidence.json"
@@ -89,7 +92,8 @@ fi
 
 # --check above needs no reference set: only the real run does
 REFS=$(sh "$HERE/objc-references.sh") || fail "shipyard at $SHIPYARD_SCRIPTS has no Objective-C reference set"
-for f in "$ART/codex" "$ART/codex-code-mode-host" "$ART/build-manifest" "$MAP"; do
+for f in "$ART/codex" "$ART/codex-code-mode-host" "$ART/build-manifest" "$MAP" \
+         "$DSYMS/codex.dSYM/Contents/Resources/DWARF/codex" "$DSYMS/codex-code-mode-host.dSYM/Contents/Resources/DWARF/codex-code-mode-host"; do
   [ -f "$f" ] || fail "no $f: run build/build-codex.sh $MODE"
 done
 [ -d "$SOURCE/codex-rs" ] || fail "no prepared source at $SOURCE"
@@ -154,11 +158,11 @@ RESH="$OBJC/evidence/codex-code-mode-host.resolved.json"
 # spec: shipyard scripts/objc-resolve.sh (drydock-objc resolve) -- symbols and crate disambiguators come
 #       from the artifact on every build; a reviewed path naming no function, or several, is refused.
 if [ -n "$REVIEWED" ]; then
-  sh "$SHIPYARD_SCRIPTS/objc-resolve.sh" --artifact "$ART/codex" --reviewed "$REVIEWED" --output "$RES" ||
+  sh "$SHIPYARD_SCRIPTS/objc-resolve.sh" --artifact "$ART/codex" --reviewed "$REVIEWED" --dsym "$DSYMS/codex.dSYM" --output "$RES" ||
     fail "could not resolve $REVIEWED against $ART/codex"
 else RES=; fi
 if [ -n "$REVIEWED_HOST" ]; then
-  sh "$SHIPYARD_SCRIPTS/objc-resolve.sh" --artifact "$ART/codex-code-mode-host" --reviewed "$REVIEWED_HOST" --output "$RESH" ||
+  sh "$SHIPYARD_SCRIPTS/objc-resolve.sh" --artifact "$ART/codex-code-mode-host" --reviewed "$REVIEWED_HOST" --dsym "$DSYMS/codex-code-mode-host.dSYM" --output "$RESH" ||
     fail "could not resolve $REVIEWED_HOST against $ART/codex-code-mode-host"
 else RESH=; fi
 # merge GENERATED RESOLVED OUT: the generated evidence, the source provenance and the resolved sections
@@ -194,6 +198,7 @@ for name in codex codex-code-mode-host; do
   else set -- "$@" --build-evidence "$EVH"; fi
   [ "$name" != codex ] || [ -z "$RECEIPT" ] || set -- "$@" --source-receipt "$RECEIPT"
   set -- "$@" --source-root "$SOURCE" --crate-sources "$CRATES" --sdk-root "$SDK"
+  set -- "$@" --dsym "$DSYMS/$name.dSYM"
   rc=0
   sh "$SHIPYARD_SCRIPTS/objc-compat.sh" "$@" 2> "$OBJC/reports/$name.stderr" || rc=$?
   case "$rc" in
@@ -205,7 +210,8 @@ for name in codex codex-code-mode-host; do
   printf '%s\n' "$rc" > "$OBJC/reports/$name.status"
 done
 
-for f in "$ART/codex" "$ART/codex-code-mode-host" "$ART/build-manifest" "$MAP" "$ARCHIVE" "$DECL" "$GEN" "$EV" "$GENH" "$EVH" ${RES:+"$RES"} ${RESH:+"$RESH"} \
+for f in "$ART/codex" "$ART/codex-code-mode-host" "$ART/build-manifest" "$MAP" \
+         "$DSYMS/codex.dSYM/Contents/Resources/DWARF/codex" "$DSYMS/codex-code-mode-host.dSYM/Contents/Resources/DWARF/codex-code-mode-host" "$ARCHIVE" "$DECL" "$GEN" "$EV" "$GENH" "$EVH" ${RES:+"$RES"} ${RESH:+"$RESH"} \
          "$OBJC/reports/codex.objc-compat.json" "$OBJC/reports/codex-code-mode-host.objc-compat.json" \
          "$OBJC/reports/codex.status" "$OBJC/reports/codex-code-mode-host.status" \
          ${REVIEWED:+"$REVIEWED"} ${REVIEWED_HOST:+"$REVIEWED_HOST"} ${RECEIPT:+"$RECEIPT"}; do
