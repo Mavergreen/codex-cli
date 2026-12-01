@@ -13,4 +13,9 @@ h_assert_contains "$E" '--artifact "$ART/codex-code-mode-host" --reviewed "$REVI
 h_assert_contains "$E" 'set -- "$@" --dsym "$DSYMS/$name.dSYM"' "each strict pass gets its binary's dSYM"
 h_assert_contains "$E" '"$DSYMS/codex.dSYM/Contents/Resources/DWARF/codex"' "the proof's identity covers codex's DWARF"
 h_assert_contains "$E" '"$DSYMS/codex-code-mode-host.dSYM/Contents/Resources/DWARF/codex-code-mode-host"' "and the host's"
+# spec: shipyard scripts/assert_binary_compatible.sh header -- MAVERGREEN_OBJC_DSYM reaches the strict analyzer as --dsym
+G=$(cat "$H_REPO/build/compat-guard.sh")
+h_assert_contains "$G" 'DSYM="$BUILD_ROOT/objc-$MODE/dsym/$(basename "$BIN").dSYM"' "the gate gives a build's binary the dSYM its proof used"
+h_assert_contains "$G" 'DSYM=${CODEX_OBJC_DSYM:-}' "and elsewhere CODEX_OBJC_DSYM names one"
+h_assert_contains "$G" '"MAVERGREEN_OBJC_DSYM=$DSYM"' "as shipyard's guard takes it"
 h_done

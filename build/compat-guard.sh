@@ -13,6 +13,8 @@
 #          CODEX_OBJC_SOURCE_ROOT, CODEX_OBJC_CRATE_SOURCES and CODEX_OBJC_SDK_ROOT name them, when set. codex also gets
 #          the link map its proof names and the objects it was linked from, so the analyzer can attest which
 #          bytes are relocations; elsewhere CODEX_OBJC_LINK_MAP and CODEX_OBJC_OBJECT_DIRS (DIR[:DIR...]) name them.
+#          Each binary gets the dSYM build-codex.sh made for it, through which the analyzer matches inlined
+#          code; elsewhere CODEX_OBJC_DSYM names one.
 #          CODEX_OBJC_REPORT_DIR keeps the report. Exit as assert_binary_compatible.sh: 0 clean, 1 a check failed (here also: the
 #          proof is stale), 2 misuse, 4 cannot measure.
 set -eu
@@ -30,10 +32,11 @@ CRATES=${CODEX_OBJC_CRATE_SOURCES:-}
 OBJC_SDK=${CODEX_OBJC_SDK_ROOT:-}
 LINKMAP=${CODEX_OBJC_LINK_MAP:-}
 OBJDIRS=${CODEX_OBJC_OBJECT_DIRS:-}
+DSYM=${CODEX_OBJC_DSYM:-}
 case "$BIN" in
   "$BUILD_ROOT"/codex-native/*|"$BUILD_ROOT"/codex-cross/*)
     MODE=${BIN#"$BUILD_ROOT"/codex-}; MODE=${MODE%%/*}
-    [ -z "$EVIDENCE$PREFIX$SRCROOT$CRATES$OBJC_SDK$LINKMAP$OBJDIRS" ] || { echo "compat-guard: a build's own proof is used for $BIN, not an override" >&2; exit 2; }
+    [ -z "$EVIDENCE$PREFIX$SRCROOT$CRATES$OBJC_SDK$LINKMAP$OBJDIRS$DSYM" ] || { echo "compat-guard: a build's own proof is used for $BIN, not an override" >&2; exit 2; }
     sh "$HERE/objc-build-evidence.sh" --check "$MODE" || {
       echo "compat-guard: no current Objective-C proof for $BIN: run build/objc-build-evidence.sh $MODE" >&2; exit 1; }
     if [ "$(basename "$BIN")" = codex ]; then
@@ -45,6 +48,8 @@ case "$BIN" in
     else
       EVIDENCE="$BUILD_ROOT/objc-$MODE/evidence/$(basename "$BIN").json"
     fi
+    # spec: build/objc-build-evidence.sh -- the dSYM its proof resolved and analyzed through
+    DSYM="$BUILD_ROOT/objc-$MODE/dsym/$(basename "$BIN").dSYM"
     # spec: build/objc-build-evidence.sh header -- the roots its proof was measured with
     SRCROOT="$BUILD_ROOT/codex-src"
     CRATES=$(sed -n 's/^crate_sources=//p' "$BUILD_ROOT/codex-$MODE/build-manifest")
@@ -59,6 +64,7 @@ set -- env MAVERGREEN_OBJC_STRICT=1 "MAVERICKS_DEVIATIONS_ROOT=$MAVERICKS_ROOT" 
 [ -z "$OBJC_SDK" ] || set -- "$@" "MAVERGREEN_OBJC_SDK_ROOT=$OBJC_SDK"
 [ -z "$LINKMAP" ] || set -- "$@" "MAVERGREEN_OBJC_LINK_MAP=$LINKMAP"
 [ -z "$OBJDIRS" ] || set -- "$@" "MAVERGREEN_OBJC_OBJECT_DIRS=$OBJDIRS"
+[ -z "$DSYM" ] || set -- "$@" "MAVERGREEN_OBJC_DSYM=$DSYM"
 # the provider body's source receipt, which Recaulk ships beside its declaration
 [ -z "$PREFIX" ] || [ ! -f "$PREFIX/share/recaulk/objc-source.receipt" ] ||
   set -- "$@" "MAVERGREEN_OBJC_SOURCE_RECEIPT=$PREFIX/share/recaulk/objc-source.receipt"
