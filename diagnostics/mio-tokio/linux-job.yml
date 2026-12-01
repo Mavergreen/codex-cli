@@ -1,0 +1,24 @@
+# Job fragment for the diagnostic workflow, not a dispatchable workflow.
+# Root's kernel identity and guest-proof gate must precede dispatch/integration.
+runtime-probes-linux:
+  runs-on: ubuntu-latest
+  timeout-minutes: 30
+  permissions:
+    contents: read
+  steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: Install the exact released shipyard used by the candidate
+      uses: Mavergreen/shipyard/.github/actions/install@v1.0.1003
+    - name: Resolve the candidate's pinned cross toolchain
+      run: sh "$SHIPYARD_SCRIPTS/cargo-env.sh" components/rust components/clang-22 >> "$GITHUB_ENV"
+    - name: Build only the locked standalone runtime probes
+      env:
+        MAVERICKS_BUILD_ROOT: ${{ runner.temp }}/runtime-probes
+      run: sh diagnostics/mio-tokio/build-linux.sh "$RUNNER_TEMP/runtime-probes-out"
+    - uses: actions/upload-artifact@v7
+      with:
+        name: codex-runtime-probes
+        path: ${{ runner.temp }}/runtime-probes-out/
+        if-no-files-found: error

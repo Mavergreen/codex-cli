@@ -1,334 +1,59 @@
-name: builds
+name: candidate runtime diagnostics
 
-# The Codex builds stream: each build is one tarball in upstream's package layout, published to this
-# repo's codex-builds release (never its Latest), where `codex update` and the launcher's first run
-# fetch it. The pkg is release.yml's. A push publishes only when it changes the state digest
-# build/build-id.sh computes; the paths below are every input of that digest.
+# Diagnostic branch only: reuse immutable artifacts whose build/proof gates passed.
+# Product bytes come unchanged from run46702172505. This workflow has no publish job.
+# Do not merge this workflow replacement into the release candidate or main.
 on:
-  push:
-    branches: [main]
-    paths:
-      - components/codex/version
-      - components/rust/version
-      - components/clang-22/version
-      - patches/**
-      - packaging/build-codex-package.sh
-  pull_request:
-    branches: [main]
   workflow_dispatch:
-    inputs:
-      rebuild:
-        description: "Publish the next build of this Codex version even though the channel already has this state"
-        type: boolean
-        default: false
-
 permissions:
   contents: read
-
-# A run that can publish is alone in its group, so none is ever queued behind another and evicted.
-# Two runs that pick the same build number both build, but only one publishes it: the other's
-# channel-publish.sh finds that number on the channel as a different build and fails, red, without
-# overwriting it. A PR run is superseded by the PR's next push.
-concurrency:
-  group: >-
-    builds-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
-  # Not "build": release.yml's build job reports that check, and both must be required separately.
-  codex-build:
+  runtime-probes-linux:
     runs-on: ubuntu-latest
-    # platform: Codex 0.172 compiled in about three hours on macos-26; GitHub's job limit is six
-    timeout-minutes: 360
-    outputs:
-      id: ${{ steps.id.outputs.id }}
-      next: ${{ steps.id.outputs.next }}
-      codex: ${{ steps.id.outputs.codex }}
-      publish: ${{ steps.id.outputs.publish }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
           persist-credentials: false
-
-      - name: Install mavericks-shipyard
-        uses: Mavergreen/shipyard/.github/actions/install@v1
-
-      # spec: shipyard scripts/cargo-env.sh -- the pinned rust, clang22 and 10.9 SDK, and their llvm tools
-      #       (OTOOL, NM, LIPO), which the compat guards read Mach-O with on Linux.
-      - name: The Linux cargo environment
+      - name: Install the exact released shipyard used by the candidate
+        uses: Mavergreen/shipyard/.github/actions/install@9b2d7dd51043cf62997c2b183b10278b35a32506
+      - name: Resolve the candidate's pinned cross toolchain
         run: sh "$SHIPYARD_SCRIPTS/cargo-env.sh" components/rust components/clang-22 >> "$GITHUB_ENV"
-
-      # spec: INGREDIENTS.md "Deviations" -- plistutil reads Recaulk's provider declaration, until
-      #       drydock-objc's manifest query
-      - name: Install plistutil
-        run: |
-          sudo env DEBIAN_FRONTEND=noninteractive apt-get update -qq
-          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends libplist-utils
-          plistutil --version
-
-      - name: Record the toolchain
-        run: |
-          "$RUSTC" --version
-          "$CC_x86_64_apple_darwin" --version
-
-      # platform: the build root (about 22G: target and cargo home) goes on the runner's /mnt disk, so
-      #   filling it cannot starve the runner's own / (run 45587339508 lost its runner 27 minutes into
-      #   the cross-build, with no log). Swap there backs the parallel LTO rustc jobs. The
-      #   preinstalled SDKs removed are never used here.
-      - name: Room for the cargo target
-        run: |
-          set -eu
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
-          sudo mkdir -p /mnt/mm-build
-          sudo chown "$(id -u):$(id -g)" /mnt/mm-build
-          # platform: shipyard's launcher and build/resolve-build-root.sh honour an exported MAVERICKS_BUILD_ROOT
-          echo "MAVERICKS_BUILD_ROOT=/mnt/mm-build" >> "$GITHUB_ENV"
-          # platform: run 45600034272 peaked at 6 GB of swap with 418 MB of RAM free; without it the runner was lost.
-          #   On 4 CPUs the build peaks at 20 GB (three crates compiling at once) and 19 GB (the codex link alone).
-          sudo fallocate -l 16G /mnt/swapfile
-          sudo chmod 600 /mnt/swapfile
-          sudo mkswap /mnt/swapfile > /dev/null
-          sudo swapon /mnt/swapfile
-          df -h / /mnt
-          free -h
-
-      - name: Record the pre-build tree
-        run: sh "$SHIPYARD_SCRIPTS/assert-tree-clean.sh" --record
-
-      # A Codex pin whose DIGEST is not its REF tag's commit fails here, naming the commit,
-      # before anything is built, signed or published.
-      - name: The upstream pin is a stable release and its commit
-        run: sh build/check-upstream-pin.sh --remote
-
-      - name: Build identity + publish decision
-        id: id
+      - name: Build only the locked standalone runtime probes
         env:
-          REBUILD: ${{ inputs.rebuild }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          mode=auto
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$REBUILD" = true ]; then mode=rebuild; fi
-          rm -f BUILD_ID
-          out="$(sh build/build-id.sh "$mode")"
-          id="$(printf '%s\n' "$out" | sed -n 's/^ID=//p')"
-          state="$(printf '%s\n' "$out" | sed -n 's/^STATE=//p')"
-          wanted="$(printf '%s\n' "$out" | sed -n 's/^PUBLISH=//p')"
-          printf '%s\n' "$id" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-mavericks\.[1-9][0-9]*$' \
-            || { echo "::error::build-id.sh printed no build identity: $out"; exit 1; }
-          printf '%s\n' "$state" | grep -Eq '^[0-9a-f]{64}$' \
-            || { echo "::error::build-id.sh printed no state digest: $out"; exit 1; }
-          codex="${id%-mavericks.*}"
-          # a second build of the same binaries, staged for the 10.9 job's `codex update`; never published
-          next="${id%.*}.$((${id##*.} + 1))"
-          pub=no
-          case "$GITHUB_EVENT_NAME" in
-            push|workflow_dispatch) if [ "$GITHUB_REF" = refs/heads/main ]; then pub="$wanted"; fi ;;
-          esac
-          printf '%s\n' "$id" > BUILD_ID
-          # The test pkg's own version, YYYYMMDD.N, as release.yml derives it; CMake reads VERSION
-          # for the updater, so it is written before configuring.
-          pkgver="$(sh "$SHIPYARD_SCRIPTS/release-version.sh" --product codex-cli --mode auto)"
-          printf '%s\n' "$pkgver" > VERSION
-          {
-            echo "id=$id"; echo "next=$next"; echo "codex=$codex"; echo "state=$state"
-            echo "publish=$pub"; echo "pkgver=$pkgver"
-          } >> "$GITHUB_OUTPUT"
-          echo "build=$id state=$state publish=$pub (build-id.sh: $wanted) test pkg=$pkgver"
-
-      # build-codex.sh fetches the pinned Mavergreen Rust and clang-22 pkgs, the pinned Codex commit
-      # and OpenAI's rusty_v8 archive itself, and writes $BUILD_ROOT/codex-cross. It reads BUILD_ID.
-      # platform: two cargo jobs, not four. Run 46028797799 lost its runner 75 minutes in, even with 16G of
-      #   swap; four jobs reach 20 GB with three crates compiling at once. The job count schedules crates
-      #   and LTO threads only, so it changes no output bytes.
-      - name: Cross-build Codex
-        env:
-          CARGO_BUILD_JOBS: 2
-        run: |
-          set -eu
-          ( while sleep 120; do df -h / /mnt | tail -n 2; free -m | sed -n 2,3p; done ) &
-          sh build/build-codex.sh cross
-
-      # spec: build/objc-build-evidence.sh -- binds shipyard's Objective-C proof to the exact bytes just
-      #       built. A blocking or unmeasurable send does not stop here: the CTest guards below rerun the
-      #       strict analysis on that proof and fail, and the proof is uploaded either way.
-      - name: Write the Objective-C proof
-        run: |
-          echo "CODEX_OBJC=$(sh build/resolve-build-root.sh)/objc-cross" >> "$GITHUB_ENV"
-          sh build/objc-build-evidence.sh cross || echo "::warning::objc-build-evidence.sh cross exited $?; the compat guards decide"
-
-      # CODEX_CROSS_ONLY_MANIFEST: CI has no native build to compare with, so the cross manifest is checked
-      # against the pins alone; the native-vs-cross comparison is an out-of-band check; nothing enforces it.
-      # CMake registers the guard tests only when it finds the built binaries, so a build that is not
-      # where CMake looks would otherwise pass with no guard at all.
-      - name: Configure, build, then run the compat guard tests
-        run: |
-          set -eu
-          shipyard-cmake --preset x86_64 -DCODEX_CROSS_ONLY_MANIFEST=ON
-          shipyard-cmake --build --preset x86_64
-          listed="$(shipyard-ctest --preset x86_64 -N)"
-          for t in compat_guard_codex compat_guard_codex-code-mode-host load_paths_codex load_paths_codex-code-mode-host cxxabi_codex cxxabi_codex-code-mode-host; do
-            printf '%s\n' "$listed" | grep -Eq "Test +#[0-9]+: $t\$" \
-              || { printf '%s\n' "$listed"; echo "::error::CTest has no $t test: CMake did not find the cross build"; exit 1; }
-          done
-          shipyard-ctest --preset x86_64
-
-      # CODEX_PREPARED_SRC names the patched source the cross build compiled, so the repo's tests
-      # scan it for fetches of OpenAI's builds (tests/no-upstream-fetch.bats). With it set, that
-      # test fails rather than skips when it cannot scan.
-      - name: Locate the build
-        run: |
-          {
-            echo "BUILD=$(sh build/resolve-build-root.sh)/$(basename "$PWD")-x86_64"
-            echo "CODEX_OUT=$(sh build/resolve-build-root.sh)/codex-cross"
-            echo "CODEX_PREPARED_SRC=$(sh build/resolve-build-root.sh)/codex-src"
-          } >> "$GITHUB_ENV"
-
-      - name: Run the repo's tests
-        run: sh "$SHIPYARD_SCRIPTS/run-repo-tests.sh"
-
-      # spec: build/objc-publication-check.sh -- nothing is packaged unless the proof the guards just used
-      #       still describes these bytes, both strict runs passed, and the provider is a released one.
-      - name: The Objective-C proof allows packaging
-        run: sh build/objc-publication-check.sh cross
-
-      - name: Package the build, and a second one for the update check
-        env:
-          ID: ${{ steps.id.outputs.id }}
-          NEXT: ${{ steps.id.outputs.next }}
-          CODEX: ${{ steps.id.outputs.codex }}
-          STATE: ${{ steps.id.outputs.state }}
-        run: |
-          set -eu
-          minpkg="$(tr -d '[:space:]' < components/codex/min-pkg)"
-          ch="$BUILD/channel"
-          nx="$BUILD/vm/next"
-          rm -rf "$ch" "$BUILD/vm"
-          tarball="$(sh packaging/build-codex-package.sh "$CODEX_OUT" "$ID" "$ch")"
-          [ -f "$tarball" ] || { echo "::error::build-codex-package.sh did not print a tarball path: $tarball"; exit 1; }
-          sh build/channel-json.sh --id "$ID" --codex-version "$CODEX" --tarball "$tarball" \
-            --min-pkg "$minpkg" --state "$STATE" > "$ch/codex-build-$ID.json"
-          cp "$ch/codex-build-$ID.json" "$ch/latest.json"
-          second="$(sh packaging/build-codex-package.sh "$CODEX_OUT" "$NEXT" "$nx")"
-          [ -f "$second" ] || { echo "::error::build-codex-package.sh did not print a tarball path: $second"; exit 1; }
-          sh build/channel-json.sh --id "$NEXT" --codex-version "$CODEX" --tarball "$second" \
-            --min-pkg "$minpkg" --state "$STATE" > "$nx/codex-build-$NEXT.json"
-          ls -l "$ch" "$nx"
-
-      - name: Fetch the signer (shipyard's pinned ed25519, for this host)
-        if: steps.id.outputs.publish == 'yes'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          bin="$(sh "$SHIPYARD_SCRIPTS/fetch_ed25519_tools.sh" "$RUNNER_TEMP/ed25519")"
-          [ -x "$bin/ed25519-sign" ] && [ -x "$bin/ed25519-verify" ] \
-            || { echo "::error::shipyard's pinned ed25519 has no ed25519-sign and ed25519-verify"; exit 1; }
-          echo "ED25519=$bin" >> "$GITHUB_ENV"
-
-      # This is the one job that holds the key, so scan-for-key.yml scans its log;
-      # publish uploads the signed directory with no key. The 10.9 job then checks
-      # exactly the bytes publish uploads, against the key the package ships.
-      # channel-publish.sh sign only reads the channel (the staleness and package
-      # checks), and passes the key from the environment to the signer's stdin.
-      - name: Sign the staged build with the family key
-        if: steps.id.outputs.publish == 'yes'
-        env:
-          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-          GH_TOKEN: ${{ github.token }}
-          ID: ${{ steps.id.outputs.id }}
-        run: |
-          set -eu
-          # the tarball about to be signed holds exactly the proven binaries and manifest
-          sh build/objc-publication-check.sh cross "$BUILD/channel/codex-package-x86_64-apple-darwin-$ID.tar.gz"
-          printenv SPARKLE_PRIVATE_KEY | grep -q . || { echo "::error::SPARKLE_PRIVATE_KEY secret not set"; exit 1; }
-          sh build/channel-publish.sh sign --repo Mavergreen/codex-cli --tag codex-builds --dir "$BUILD/channel" \
-            --id "$ID" --key-env SPARKLE_PRIVATE_KEY --signer "$ED25519/ed25519-sign"
-
-      - name: The signature verifies against the key the package ships
-        if: steps.id.outputs.publish == 'yes'
-        env:
-          ID: ${{ steps.id.outputs.id }}
-        run: |
-          set -eu
-          json="$BUILD/channel/codex-build-$ID.json"
-          "$ED25519/ed25519-verify" -p "$(cat tree/share/codex-cli/ed25519_key.pub)" "$json" "$(cat "$json.sig")" \
-            || { echo "::error::the family key's signature does not verify against tree/share/codex-cli/ed25519_key.pub"; exit 1; }
-
-      # Never published: the 10.9 job installs it to run the launcher against this build.
-      - name: Package a test .pkg
-        env:
-          PKGVER: ${{ steps.id.outputs.pkgver }}
-        run: |
-          set -eu
-          app="$(sh "$SHIPYARD_SCRIPTS/build_updater.sh" --product codex-cli --display-name "Mavericks Codex CLI" \
-            --confirm-title "Codex CLI for Mavericks updated" --confirm-body "The next codex you start uses the new launcher." \
-            --pubkey updater/ed25519_key.pub --version "$PKGVER" --clang22-pin components/clang-22 --arch x86_64 \
-            --generic-icon --out-dir "$BUILD/updater")"
-          sa="$(sh packaging/build-standalone.sh "$PKGVER" "$BUILD/vm")"
-          pkg="$(sh packaging/build-pkg.sh "$app" "$PKGVER" "$BUILD/vm" "$sa")"
-          [ -f "$pkg" ] || { echo "::error::build-pkg.sh did not print a pkg path: $pkg"; exit 1; }
-          sh tests/package-test.sh "$pkg"
-
-      - name: The build must not have written into the source tree
-        run: sh "$SHIPYARD_SCRIPTS/assert-tree-clean.sh"
-
-      # diagnostics, never part of the payload: the proof the guards used, whatever they decided
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: codex-build-objc-proof
-          path: |
-            ${{ env.CODEX_OBJC }}/identity
-            ${{ env.CODEX_OBJC }}/evidence/
-            ${{ env.CODEX_OBJC }}/reports/
-          if-no-files-found: warn
-
-      # diagnostics, never part of the payload: on a failure, the code-mode host, so where its sends
-      # landed can be read off the binary the proof could not resolve
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: codex-build-code-mode-host
-          path: ${{ env.MAVERICKS_BUILD_ROOT }}/codex-cross/codex-code-mode-host
-          retention-days: 3
-          if-no-files-found: warn
-
+          MAVERICKS_BUILD_ROOT: ${{ runner.temp }}/runtime-probes
+        run: sh diagnostics/mio-tokio/build-linux.sh "$RUNNER_TEMP/runtime-probes-out"
       - uses: actions/upload-artifact@v7
         with:
-          name: codex-build-channel
-          path: ${{ env.BUILD }}/channel/*
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: codex-build-vm
-          path: ${{ env.BUILD }}/vm/
-
-  # The test pkg, installed on a real Mac OS X 10.9 guest with the products it requires, runs this
-  # build through the launcher from the staged channel and starts the app-server daemon, then updates
-  # both the standalone install and the daemon to a staged second build. A publishing run's staged build carries the family key's signature, which the package's own key
-  # checks; otherwise, and always for the second build, a key made in the guest signs, and the
-  # installed package is made to trust it. No secrets reach this job but the VM image key.
-  # Its check name differs from release.yml's on-mavericks: main requires both, and GitHub matches
-  # required checks by name.
+          name: codex-runtime-probes
+          path: ${{ runner.temp }}/runtime-probes-out/
+          if-no-files-found: error
   on-mavericks:
-    name: builds-on-mavericks
-    needs: [codex-build]
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    name: runtime-on-mavericks
+    needs: [runtime-probes-linux]
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 35
     permissions:
       contents: read
+      actions: read
       packages: write
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Verify the reused artifacts come from the successful candidate build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          result=$(gh run view 46702172505 --repo Mavergreen/codex-cli --json headSha,jobs --jq 'select(.headSha == "d0bcc8fec1a47f93068919c5087ac87a75a51701") | .jobs[] | select(.name == "codex-build") | .conclusion')
+          [ "$result" = success ] || { echo "candidate build provenance check failed" >&2; exit 1; }
       # On Linux it installs nothing: it points SHIPYARD_SCRIPTS at its own checkout, which
       # build/lib.sh needs for the pin check and fetch-required-pkg.sh.
       - name: Install mavericks-shipyard
-        uses: Mavergreen/shipyard/.github/actions/install@v1
+        uses: Mavergreen/shipyard/.github/actions/install@9b2d7dd51043cf62997c2b183b10278b35a32506
       # The test pkg carries this pin, and its launcher refuses every command while it says
       # "unreleased", so the guest would fail deep in the run. Say why here instead.
       - name: The AquaTransport pin is set
@@ -343,21 +68,55 @@ jobs:
         with:
           name: codex-build-channel
           path: channel
+          run-id: 46702172505
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@v8
         with:
           name: codex-build-vm
           path: vm
+          run-id: 46702172505
+          github-token: ${{ github.token }}
       - name: Fetch the pinned rg and ed25519 packages codex-cli requires
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           for p in rg ed25519; do sh build/fetch-required-pkg.sh "$p" deps; done
-      - uses: Mavergreen/mavericks-vm@v1
+      - uses: actions/download-artifact@v8
+        with:
+          name: codex-runtime-probes
+          path: runtime-probes
+      - name: Verify and fetch the exact guest-proven Recaulk candidate
         env:
-          CX_ID: ${{ needs.codex-build.outputs.id }}
-          CX_NEXT: ${{ needs.codex-build.outputs.next }}
-          CX_CODEX: ${{ needs.codex-build.outputs.codex }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          test "$(gh run view 46749223270 --repo Mavergreen/recaulk --json headSha,conclusion --jq '.headSha + " " + .conclusion')" = 'f329831e40634fec7072a199dd8769b02a3354db success'
+          gh api repos/Mavergreen/recaulk/actions/artifacts/15543410061 > recaulk-artifact.json
+          python3 - <<'PYMETA'
+          import json
+          a=json.load(open('recaulk-artifact.json'))
+          assert a['id']==15543410061 and a['name']=='recaulk' and not a['expired']
+          assert a['workflow_run']['id']==46749223270
+          assert a['workflow_run']['head_sha']=='f329831e40634fec7072a199dd8769b02a3354db'
+          assert a['digest']=='sha256:714cc9c545450d6fb6e5992814c2e3aa1c53cf3e3a6dfce07029bddabda1daf9'
+          PYMETA
+          gh api repos/Mavergreen/recaulk/actions/artifacts/15543410061/zip > recaulk.zip
+          echo '714cc9c545450d6fb6e5992814c2e3aa1c53cf3e3a6dfce07029bddabda1daf9  recaulk.zip' | sha256sum -c -
+          mkdir recaulk-input
+          python3 - <<'PYZIP'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile('recaulk.zip') as z:
+              name='recaulk-20261201.2.pkg'
+              Path('recaulk-input', name).write_bytes(z.read(name))
+          PYZIP
+          echo '0b27b338ccaa2e3276ae0170d6d43aa2df65f4e9fa7027598a5d17f8d1c4658d  recaulk-input/recaulk-20261201.2.pkg' | sha256sum -c -
+      - uses: Mavergreen/mavericks-vm@d43f5d5afd3f668bf19dac4e08918fceb8ce1c72
+        env:
+          CX_ID: 0.172.0-mavericks.1
+          CX_NEXT: 0.172.0-mavericks.2
+          CX_CODEX: 0.172.0
         with:
           image-key: ${{ secrets.MAVERICKS_VM_KEY }}
           envs: 'CX_ID CX_NEXT CX_CODEX'
@@ -367,6 +126,21 @@ jobs:
             set -eu
             sw_vers
             sudo -n true || { echo "the guest's user cannot sudo without a password, and installer needs root"; exit 1; }
+            echo '942461aff9a2f852f55e7b47ba6a66dc88fbf040c7f91d3d9fc21b20b99b3716  channel/codex-package-x86_64-apple-darwin-0.172.0-mavericks.1.tar.gz' | shasum -a 256 -c -
+            # Diagnostic adoption occurs only inside this disposable guest.
+            echo '0b27b338ccaa2e3276ae0170d6d43aa2df65f4e9fa7027598a5d17f8d1c4658d  recaulk-input/recaulk-20261201.2.pkg' | shasum -a 256 -c -
+            sudo /usr/sbin/installer -pkg recaulk-input/recaulk-20261201.2.pkg -target /
+            test "$(/usr/libexec/PlistBuddy -c 'Print :version' /usr/local/mavergreen/recaulk/mavergreen.plist)" = 20261201.2
+            test "$(pkgutil --pkg-info dev.mavergreen.recaulk | sed -n 's/^version: *//p')" = 20261201.2
+            kextstat -l -b dev.mavergreen.recaulk.kernelfixes
+            test "$(sysctl -n debug.recaulk_kfix.user_attach_trigger)" = 1
+            sudo -n dmesg | grep 'RecaulkKernelFixes: user_attach_trigger: applied'
+            /usr/local/bin/mavergreen check
+            (cd runtime-probes && shasum -a 256 -c SHA256SUMS)
+            chmod +x runtime-probes/mio-wake-probe runtime-probes/tokio-wait-probe
+            sh runtime-probes/run-mio-tokio.sh --run-only "$PWD/runtime-probes"
+            echo 'MIO_TOKIO_RUNTIME_PROOF_OK'
+            bounded() { sh diagnostics/mio-tokio/bounded.sh 120 "$@"; }
             set -- vm/codex-cli-*.pkg
             [ "$#" -eq 1 ] && [ -f "$1" ] || { echo "expected one codex-cli .pkg in the artifact, found: $*"; exit 1; }
             for p in deps/rg/*.pkg deps/ed25519/*.pkg "$1"; do sudo /usr/sbin/installer -pkg "$p" -target /; done
@@ -412,23 +186,25 @@ jobs:
             CODEX_BUILDS_URL="file://$ch"
             export CODEX_BUILDS_URL
             # the first run seeds the standalone install from the staged channel
-            v="$("$codex" --version)"
+            v="$(bounded "$codex" --version)"
             [ "$v" = "codex-cli $CX_CODEX" ] || { echo "codex --version printed '$v', not 'codex-cli $CX_CODEX'"; exit 1; }
             selected "$CX_ID"
-            "$codex" --help >/dev/null
-            "$std/current/bin/codex-code-mode-host" --help >/dev/null
+            cat "$std/current/build-manifest"
+            shasum -a 256 "$std/current/bin/codex" "$std/current/bin/codex-code-mode-host" > original-codex-bytes.txt
+            bounded "$codex" --help >/dev/null
+            bounded "$std/current/bin/codex-code-mode-host" --help >/dev/null
             [ ! -e /usr/local/mavergreen/bin/codex-code-mode-host ] || { echo "the host must not be exported"; exit 1; }
-            "$codex" sandbox -- /usr/bin/true
+            bounded "$codex" sandbox -- /usr/bin/true
             CODEX_SANDBOX_TEST_BINARY="$std/current/bin/codex" sh tests/seatbelt-profiles-test.sh
             # the daemon copies the standalone release into its own package root, named for the build
-            "$codex" app-server daemon start
+            bounded "$codex" app-server daemon start
             daemon_selected "$CX_ID"
             # a second build lands on the channel; codex update must offer it and install it
             cp "vm/next/codex-package-x86_64-apple-darwin-$CX_NEXT.tar.gz" "vm/next/codex-build-$CX_NEXT.json" "$ch/"
             sign_here "$ch/codex-build-$CX_NEXT.json"
             cp "$ch/codex-build-$CX_NEXT.json" "$ch/latest.json"
             cp "$ch/codex-build-$CX_NEXT.json.sig" "$ch/latest.json.sig"
-            status=0; out="$("$codex" update 2>&1)" || status=$?
+            status=0; out="$(bounded "$codex" update 2>&1)" || status=$?
             printf '%s\n' "$out"
             [ "$status" -eq 0 ] || { echo "codex update exited $status"; exit 1; }
             case "$out" in
@@ -436,12 +212,12 @@ jobs:
               *) echo "codex update did not offer $CX_NEXT over $CX_ID"; exit 1 ;;
             esac
             selected "$CX_NEXT"
-            v="$("$codex" --version)"
+            v="$(bounded "$codex" --version)"
             [ "$v" = "codex-cli $CX_CODEX" ] || { echo "after the update, codex --version printed '$v'"; exit 1; }
             # the daemon's update: its updater runs the package's installer in the daemon's guarded
             # mode (CODEX_INSTALL_DAEMON_ONLY, CODEX_INSTALL_IF_LATEST), as a scheduled update does,
             # moves the daemon's root to the second build and restarts the running daemon into it
-            status=0; out="$("$codex" app-server daemon update 2>&1)" || status=$?
+            status=0; out="$(bounded "$codex" app-server daemon update 2>&1)" || status=$?
             printf '%s\n' "$out"
             [ "$status" -eq 0 ] || { echo "codex app-server daemon update exited $status"; exit 1; }
             case "$out" in
@@ -453,53 +229,13 @@ jobs:
               *) echo "codex app-server daemon update did not restart the running daemon"; exit 1 ;;
             esac
             daemon_selected "$CX_NEXT"
-            out="$("$codex" app-server daemon version)"
+            out="$(bounded "$codex" app-server daemon version)"
             printf '%s\n' "$out"
             case "$out" in
               *'"appServerVersion":"'"$CX_CODEX"'"'*) ;;
               *) echo "after its update, the daemon does not answer with app-server $CX_CODEX"; exit 1 ;;
             esac
-            "$codex" app-server daemon stop
-
-  scan:
-    needs: [codex-build]
-    if: always() && (needs.codex-build.outputs.publish == 'yes')
-    permissions:
-      actions: read
-      contents: read
-    uses: Mavergreen/shipyard/.github/workflows/scan-for-key.yml@v1
-    with:
-      artifact: codex-build-*
-    secrets:
-      SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-
-  # channel-publish.sh upload checks the signed directory (each signature against the key the
-  # package ships, with the runner's OpenSSL 3) and the channel again (staleness, the same build
-  # number published by another run, the package requirement). It creates the release with
-  # --latest=false if absent, uploads, replaces latest.json, points latest.json back at the newest
-  # build if a concurrent run published one meanwhile, then prunes by the retention rule. It holds
-  # no key.
-  publish:
-    needs: [codex-build, on-mavericks, scan]
-    if: needs.codex-build.outputs.publish == 'yes'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: codex-build-channel
-          path: ${{ runner.temp }}/channel
-
-      - name: Publish to the codex-builds channel
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ID: ${{ needs.codex-build.outputs.id }}
-        run: |
-          sh build/channel-publish.sh upload --repo Mavergreen/codex-cli --tag codex-builds \
-            --dir "$RUNNER_TEMP/channel" --id "$ID" --verify-with tree/share/codex-cli/ed25519_key.pub
+            bounded "$codex" app-server daemon stop
+            shasum -a 256 "$std/current/bin/codex" "$std/current/bin/codex-code-mode-host" > updated-codex-bytes.txt
+            test "$(awk '{print $1}' original-codex-bytes.txt)" = "$(awk '{print $1}' updated-codex-bytes.txt)"
+            echo 'UNCHANGED_CODEX_DAEMON_UPDATE_ACCEPTANCE_OK'
