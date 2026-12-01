@@ -80,3 +80,15 @@ travel with the installer in `tree/share/doc/codex-cli/`. The file's header list
 8. the `current` link is swapped atomically on 10.9 too: its `mv` has neither `-T` nor `-h`, so
    where both of upstream's attempts fail, perl's `rename(2)` replaces the link in one step before
    upstream's last resort (remove, then move)
+
+## Kernel-independent Mio compatibility
+
+Patch0016 is this product's own dependency correction. Mio1.2.0 is unmodified upstream
+crates.io source, checksum50b7e5b27aa02a74bac8c3f23f448f8d87ff11f92d3aac1a6ed369ee08cc56c1,
+not yanked in the cached registry metadata. It retains the registered kqueue wake sequence
+that works on stock Mavericks. The patch changes only its Cargo.lock version/checksum;
+full locked metadata accepts it with Tokio1.52.3. `diagnostics/mio-compat` records direct
+unpatched-host runtime proof, including runtime shutdown and repeated/concurrent wakes.
+Applications must tolerate the supported unpatched kernel even when a shared kernel fix
+is available. This application correction requires a newly built/verified candidate and
+never changes the provenance or executable hashes of the separately held original build.

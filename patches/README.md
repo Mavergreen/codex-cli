@@ -5,7 +5,7 @@ pinned in `components/codex/version`. Each patch also applies on its own to that
 --check` runs on all of them before any is applied. A new patch is added only for an
 incompatibility measured on Mac OS X 10.9, or to make Codex update from this product's own builds
 rather than OpenAI's. Patches 0004 to 0007 are Wowfunhappy's; `PROVENANCE.md` says where each came
-from. 0008, 0009 and 0011 to 0015 are this product's own. 0001, 0002, 0003 and 0010 are removed,
+from. 0008, 0009 and 0011 to 0016 are this product's own. 0001, 0002, 0003 and 0010 are removed,
 and their numbers are not reused: "Removed patches"
 at the end says what each did and why it went.
 
@@ -284,3 +284,21 @@ at the end says what each did and why it went.
   identifies the install as standalone by itself, and an ordinary Codex update no longer goes
   through Sparkle. The one part still needed, sending the user to the updater when a build needs
   a newer package, moved into the package's installer, which exits 3 for such a build.
+
+## 0016-mio-mavericks-waker.patch
+
+- **What:** locks registry Mio to1.2.0 with its published checksum, leaving Tokio1.52.3 and
+  every other selected dependency unchanged. This is a deliberate Darwin compatibility pin.
+- **Why:** Mio1.2.4 submits an initial EV_ADD|EV_ONESHOT+NOTE_TRIGGER, whose trigger stock10.9
+  drops. Mio1.2.0 first registers EV_ADD|EV_CLEAR|EV_RECEIPT, then triggers the existing knote;
+  its wake, Tokio timer and runtime shutdown probes pass without RecaulkKernelFixes.
+- **Invariant kept:** upstream registry provenance, no modified shared Cargo cache or vendored
+  code, and no daemon timeout/retry workaround. Full locked application metadata validates.
+  This product builds macOS artifacts; the intervening upstream changelog's Windows, Linux,
+  Haiku, Solaris and BSD fixes are not needed by its Darwin kqueue runtime.
+- **When to reconsider:** after a newer Mio release or a reviewed targeted correction passes
+  initial/repeated/concurrent wake and Tokio runtime-drop tests on stock10.9. Kernel fixes
+  may also be installed, but application compatibility must not silently depend on them.
+- **Evidence/limit:** `diagnostics/mio-compat` contains locked minimal probes and reproduction.
+  New full Codex build/daemon/update acceptance remains required before release; the old
+  verified candidate does not gain this change by metadata or repackaging.
