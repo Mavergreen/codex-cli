@@ -1,0 +1,15 @@
+Diagnostic-only native probe proof; no full Codex build.
+OS:10.9.5 build13F1911; user_attach_trigger capability absent before and after.
+Compiler: pinned installed Rust1.99.1-mavericks.23; linker clang22.1.8-mavericks.35.
+Mio1.2.4 baseline:0events/500ms, exit101. Mio1.2.0 probes: all exit0.
+Initial wake50.758004ms; Tokio read145.753us/timer51.941023ms/read-timer51.563645ms.
+128 rounds,8192 concurrent/coalesced wake calls pass; each probe bounded10s.
+All three binaries depend only on/usr/lib/libSystem.B.dylib.
+Complete application --locked metadata passes online and offline after checksum-pinned cache completion; no lock mutation.
+4d79667ff241f2d52ba2fe929a23f3fcb91d23aab1b95f7a0405b117cf07ed85  diagnostics/mio-compat/Cargo.lock
+4ce5b2434838721bc1a692f1f53d172918b7f48e5e9c795aaa9025f442004bde  diagnostics/mio-compat/src/bin/mio-repeat-probe.rs
+07d5ef6a6739787678127eeef27dbabab1c5d6f17129b1482647dd1b28340bd7  diagnostics/mio-compat/src/bin/mio-wake-probe.rs
+1b5c124635e57a21be7a1b830b22d5ef8c51e5b2b12fd8d190ad93fae711ccac  diagnostics/mio-compat/src/bin/tokio-wait-probe.rs
+3ac05fcc1b8fbddce3938be93b390fff2ec80ca81e083dc9e6d32328f68f2b37  /private/tmp/codex-mio-compat-probe-target/x86_64-apple-darwin/release/mio-wake-probe
+691636d80ed7b4600dc63bef2fd465cc2cdd6147682f21366fe4392c5cf06ecb  /private/tmp/codex-mio-compat-probe-target/x86_64-apple-darwin/release/tokio-wait-probe
+cb6d0c5a271118304360fe9aeedc9c702bdc6e241ee0bda7dec732d0519fcb35  /private/tmp/codex-mio-compat-probe-target/x86_64-apple-darwin/release/mio-repeat-probe

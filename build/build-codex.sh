@@ -1,5 +1,5 @@
 #!/bin/sh
-# platform: macOS-only -- builds for Apple targets: ultimate-hat for native, an arm64 modern Mac for cross
+# platform: host-agnostic -- builds for Apple targets: ultimate-hat for native; x86_64 Linux or an arm64 modern Mac for cross
 set -eu
 
 if [ "$#" -ne 1 ]; then
@@ -33,6 +33,14 @@ for binary in codex codex-code-mode-host; do
   cp "$TARGET_DIR/x86_64-apple-darwin/release/$binary" "$ARTIFACT/$binary"
   chmod 755 "$ARTIFACT/$binary"
 done
+# spec: INGREDIENTS.md "Deviations" (limited debug info) -- each binary's dSYM, for the Objective-C gate
+#       alone: beside the link map, never in the artifact, the pkg or the archive
+DSYMS="$BUILD_ROOT/objc-$MODE/dsym"
+rm -rf "$DSYMS"
+mkdir -p "$DSYMS"
+for binary in codex codex-code-mode-host; do
+  "$CLANG_PREFIX/bin/dsymutil" "$ARTIFACT/$binary" -o "$DSYMS/$binary.dSYM" || exit 1
+done
 for notice in LICENSE NOTICE; do
   cp "$SOURCE/$notice" "$ARTIFACT/$notice"
   chmod 644 "$ARTIFACT/$notice"
@@ -58,6 +66,8 @@ fi
 # spec: Drydock content-keyed reviews -- the prepared tree the compiler read, by drydock-objc's own digest,
 #       and the crate sources cargo compiled (the registry's one unpacked index, as NAME-VERSION/), which
 #       build/objc-build-evidence.sh gives the analyzer to hash reviewed citations against.
+# spec: INGREDIENTS.md "Deviations" -- the unpinned reader of the provider declaration, recorded
+DECL_READER=$(sh "$HERE/decl-plist.sh" --tool) || exit 1
 TREE_SHA256=$(sh "$SHIPYARD_SCRIPTS/objc-build-evidence.sh" --tree-digest-only --source-root "$SOURCE") || {
   echo "build-codex: no digest of the prepared tree $SOURCE" >&2; exit 1; }
 set -- "$CARGO_HOME"/registry/src/*/
@@ -68,6 +78,7 @@ CRATE_SOURCES=${1%/}
   printf 'source_revision=%s\nrust_version=%s\nrusty_v8_version=%s\nrusty_v8_removed=%s\n' \
     "$(sh "$HERE/codex-pin.sh" revision)" "$RUST_PIN" "$RUSTY_V8_VERSION" "$RUSTY_V8_REMOVED"
   printf 'clang_version=%s\nprotoc_runtime=%s\nsdk=%s\n' "$CLANG_VERSION" "$PROTOC_RUNTIME" "${SDK##*/}"
+  printf 'decl_reader=%s\n' "$DECL_READER"
   printf 'recaulk_origin=%s\nrecaulk_version=%s\nrecaulk_archive_sha256=%s\nrecaulk_declaration_sha256=%s\n' \
     "$RECAULK_ORIGIN" "$RECAULK_VERSION" "$RECAULK_ARCHIVE_SHA256" "$RECAULK_DECLARATION_SHA256"
   printf 'source_tree_sha256=%s\ncrate_sources=%s\ncargo_lock_sha256=%s\n' \

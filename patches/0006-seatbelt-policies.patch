@@ -1,5 +1,5 @@
 diff --git a/codex-rs/sandboxing/src/seatbelt_base_policy.sbpl b/codex-rs/sandboxing/src/seatbelt_base_policy.sbpl
-index 2fca6a8..9543b56 100644
+index 2fca6a8..20e56e4 100644
 --- a/codex-rs/sandboxing/src/seatbelt_base_policy.sbpl
 +++ b/codex-rs/sandboxing/src/seatbelt_base_policy.sbpl
 @@ -1,5 +1,9 @@
@@ -65,7 +65,7 @@ index 2fca6a8..9543b56 100644
  
  ; IOKit
  (allow iokit-open
-@@ -95,10 +110,11 @@
+@@ -95,10 +113,11 @@
  (allow ipc-posix-sem)
  
  ; Needed for PyTorch/libomp on macOS to register OpenMP runtimes.
@@ -81,6 +81,20 @@ index 2fca6a8..9543b56 100644
  
  (allow mach-lookup
    (global-name "com.apple.PowerManagement.control")
+diff --git a/codex-rs/sandboxing/src/seatbelt_network_policy.sbpl b/codex-rs/sandboxing/src/seatbelt_network_policy.sbpl
+index 1bb9eb2..5191c55 100644
+--- a/codex-rs/sandboxing/src/seatbelt_network_policy.sbpl
++++ b/codex-rs/sandboxing/src/seatbelt_network_policy.sbpl
+@@ -26,6 +26,6 @@
+     (global-name "com.apple.SystemConfiguration.configd")
+ )
+ 
+-(allow sysctl-read
+-  (sysctl-name-regex #"^net.routetable")
+-)
++(if (defined? 'sysctl-name-regex)
++  (allow sysctl-read
++    (sysctl-name-regex #"^net.routetable")))
 diff --git a/codex-rs/sandboxing/src/seatbelt_preferences_policy.sbpl b/codex-rs/sandboxing/src/seatbelt_preferences_policy.sbpl
 index 45599d1..85c21cb 100644
 --- a/codex-rs/sandboxing/src/seatbelt_preferences_policy.sbpl
@@ -94,44 +108,175 @@ index 45599d1..85c21cb 100644
  (allow mach-lookup
    (global-name "com.apple.cfprefsd.daemon")
    (global-name "com.apple.cfprefsd.agent")
+diff --git a/codex-rs/sandboxing/src/seatbelt_read_only_platform_defaults.sbpl b/codex-rs/sandboxing/src/seatbelt_read_only_platform_defaults.sbpl
+index 0714f2e..4e0c39b 100644
+--- a/codex-rs/sandboxing/src/seatbelt_read_only_platform_defaults.sbpl
++++ b/codex-rs/sandboxing/src/seatbelt_read_only_platform_defaults.sbpl
+@@ -1,5 +1,9 @@
+ ; macOS platform defaults included when a split filesystem policy requests `:minimal`.
+ 
++; Mavericks checks existence through the older metadata-read operation.
++(if (not (defined? 'file-test-existence))
++  (define file-test-existence file-read-metadata))
++
+ ; Read access to standard system paths
+ (allow file-read* file-test-existence
+   (subpath "/Library/Apple")
+@@ -14,7 +18,8 @@
+   (subpath "/private/var/db"))
+ 
+ ; Map system frameworks + dylibs for loader.
+-(allow file-map-executable
++(if (defined? 'file-map-executable)
++  (allow file-map-executable
+   (subpath "/Library/Apple/System/Library/Frameworks")
+   (subpath "/Library/Apple/System/Library/PrivateFrameworks")
+   (subpath "/Library/Apple/usr/lib")
+@@ -25,7 +30,7 @@
+   (subpath "/System/iOSSupport/System/Library/Frameworks")
+   (subpath "/System/iOSSupport/System/Library/PrivateFrameworks")
+   (subpath "/System/iOSSupport/System/Library/SubFrameworks")
+-  (subpath "/usr/lib"))
++  (subpath "/usr/lib")))
+ 
+ ; System Framework and AppKit resources
+ (allow file-read* file-test-existence
+@@ -41,13 +46,15 @@
+   (subpath "/usr/lib"))
+ 
+ ; Allow guarded vnodes.
+-(allow system-mac-syscall (mac-policy-name "vnguard"))
++(if (defined? 'system-mac-syscall)
++  (allow system-mac-syscall (mac-policy-name "vnguard")))
+ 
+ ; Determine whether a container is expected.
+-(allow system-mac-syscall
+-  (require-all
+-    (mac-policy-name "Sandbox")
+-    (mac-syscall-number 67)))
++(if (defined? 'system-mac-syscall)
++  (allow system-mac-syscall
++    (require-all
++      (mac-policy-name "Sandbox")
++      (mac-syscall-number 67))))
+ 
+ ; Allow resolution of standard system symlinks.
+ (allow file-read-metadata file-test-existence
+@@ -57,15 +64,17 @@
+   (literal "/private/etc/localtime"))
+ 
+ ; Allow stat'ing of firmlink parent path components.
+-(allow file-read-metadata file-test-existence
+-  (path-ancestors "/System/Volumes/Data/private"))
++(if (defined? 'path-ancestors)
++  (allow file-read-metadata file-test-existence
++    (path-ancestors "/System/Volumes/Data/private")))
+ 
+ ; Allow processes to get their current working directory.
+ (allow file-read* file-test-existence
+   (literal "/"))
+ 
+ ; Allow FSIOC_CAS_BSDFLAGS as alternate chflags.
+-(allow system-fsctl (fsctl-command FSIOC_CAS_BSDFLAGS))
++(if (defined? 'FSIOC_CAS_BSDFLAGS)
++  (allow system-fsctl (fsctl-command FSIOC_CAS_BSDFLAGS)))
+ 
+ ; Allow access to standard special files.
+ (allow file-read* file-test-existence
 diff --git a/codex-rs/sandboxing/src/seatbelt_tests.rs b/codex-rs/sandboxing/src/seatbelt_tests.rs
-index de53e2d..3625e9d 100644
+index b2a23b4..38492b7 100644
 --- a/codex-rs/sandboxing/src/seatbelt_tests.rs
 +++ b/codex-rs/sandboxing/src/seatbelt_tests.rs
-@@ -136,6 +136,32 @@ fn base_policy_allows_node_cpu_sysctls() {
+@@ -139,6 +139,88 @@ fn base_policy_allows_node_cpu_sysctls() {
      );
  }
  
 +#[cfg(target_os = "macos")]
 +#[test]
-+fn generated_seatbelt_profile_is_accepted_by_sandbox_exec() {
++fn generated_seatbelt_profiles_are_accepted_by_sandbox_exec() {
 +    let workspace = TempDir::new().expect("temp workspace");
-+    let args = create_seatbelt_command_args_for_legacy_policy(
-+        vec!["/usr/bin/true".to_string()],
-+        &SandboxPolicy::new_read_only_policy(),
-+        workspace.path(),
-+        /*enforce_managed_network*/ false,
-+        /*network*/ None,
-+    )
-+    .expect("create seatbelt args");
-+
-+    let output = Command::new(MACOS_PATH_TO_SEATBELT_EXECUTABLE)
-+        .args(args)
-+        .current_dir(workspace.path())
-+        .output()
-+        .expect("execute generated seatbelt profile");
-+
++    let workspace_root =
++        AbsolutePathBuf::from_absolute_path(workspace.path()).expect("absolute workspace");
++    let mut policies = vec![
++        FileSystemSandboxPolicy::from_legacy_sandbox_policy_for_cwd(
++            &SandboxPolicy::new_read_only_policy(),
++            workspace.path(),
++        ),
++        FileSystemSandboxPolicy::from_legacy_sandbox_policy_for_cwd(
++            &SandboxPolicy::new_workspace_write_policy(),
++            workspace.path(),
++        ),
++    ];
++    for access in [FileSystemAccessMode::Read, FileSystemAccessMode::Write] {
++        policies.push(FileSystemSandboxPolicy::restricted(vec![
++            FileSystemSandboxEntry::new(workspace_root.clone().into(), access),
++            FileSystemSandboxEntry::new(
++                FileSystemPath::Special {
++                    value: FileSystemSpecialPath::Minimal,
++                },
++                FileSystemAccessMode::Read,
++            ),
++        ]));
++    }
++    let managed_network = ManagedNetworkSandboxContext {
++        loopback_ports: vec![43123],
++        ..Default::default()
++    };
++    let socket_paths = [workspace_root];
++    let mut failures = Vec::new();
++    for policy in policies {
++        for network in [
++            NetworkSandboxPolicy::Restricted,
++            NetworkSandboxPolicy::Enabled,
++        ] {
++            for profile in [
++                MacosSeatbeltProfile::Process,
++                MacosSeatbeltProfile::ProcessWithInheritedTerminal,
++                MacosSeatbeltProfile::FileSystemHelper,
++            ] {
++                for (managed, sockets) in [
++                    (None, &[][..]),
++                    (Some(&managed_network), &[][..]),
++                    (None, &socket_paths[..]),
++                ] {
++                    let args = create_seatbelt_command_args_with_profile(
++                        CreateSeatbeltCommandArgsParams {
++                            command: vec!["/usr/bin/true".to_string()],
++                            file_system_sandbox_policy: &policy,
++                            network_sandbox_policy: network,
++                            sandbox_policy_cwd: workspace.path(),
++                            enforce_managed_network: managed.is_some(),
++                            managed_network: managed,
++                            extra_allow_unix_sockets: sockets,
++                        },
++                        profile,
++                        None,
++                    )
++                    .expect("create seatbelt args");
++                    let output = Command::new(MACOS_PATH_TO_SEATBELT_EXECUTABLE)
++                        .args(args)
++                        .current_dir(workspace.path())
++                        .output()
++                        .expect("execute generated seatbelt profile");
++                    if !output.status.success() {
++                        failures.push(format!("{policy:?}, {network:?}, {profile:?}, managed={}, sockets={sockets:?}: {}",
++                        managed.is_some(), String::from_utf8_lossy(&output.stderr)));
++                    }
++                }
++            }
++        }
++    }
 +    assert!(
-+        output.status.success(),
-+        "sandbox-exec rejected generated profile: {}",
-+        String::from_utf8_lossy(&output.stderr)
++        failures.is_empty(),
++        "sandbox-exec rejected composed profiles:\n{}",
++        failures.join("\n")
 +    );
 +}
 +
  #[test]
  fn seatbelt_allows_semaphore_limit_sysconf() {
      let workspace = TempDir::new().expect("temp workspace");
-@@ -178,10 +204,11 @@ fn seatbelt_allows_semaphore_limit_sysconf() {
+@@ -183,10 +265,11 @@ fn seatbelt_allows_semaphore_limit_sysconf() {
  
  #[test]
  fn base_policy_allows_kmp_registration_shm_read_create_and_unlink() {
