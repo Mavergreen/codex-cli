@@ -40,3 +40,5 @@ for this Mio bug is intended for the application-fixed release. The old immutabl
 its manifest/hashes are preserved; it does not contain this correction. No full build, merge,
 signing or publication is authorized/performed here. The0.165 first-/rename UI delay remains
 separately uncharacterized.
+
+Kernel scope: the probes establish that the initial-trigger defect is present and the user_attach_trigger capability is absent. They do not inventory older kqueue_scan_restart, wait_result_prepost or signal_target_exit fixes and do not attest a fully stock kernel.

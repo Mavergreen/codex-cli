@@ -13,3 +13,5 @@ Complete application --locked metadata passes online and offline after checksum-
 3ac05fcc1b8fbddce3938be93b390fff2ec80ca81e083dc9e6d32328f68f2b37  /private/tmp/codex-mio-compat-probe-target/x86_64-apple-darwin/release/mio-wake-probe
 691636d80ed7b4600dc63bef2fd465cc2cdd6147682f21366fe4392c5cf06ecb  /private/tmp/codex-mio-compat-probe-target/x86_64-apple-darwin/release/tokio-wait-probe
 cb6d0c5a271118304360fe9aeedc9c702bdc6e241ee0bda7dec732d0519fcb35  /private/tmp/codex-mio-compat-probe-target/x86_64-apple-darwin/release/mio-repeat-probe
+
+Scope limitation: older kernel-fix states/kextstat were not recorded; this is initial-trigger-specific proof, not full stock-kernel attestation.
