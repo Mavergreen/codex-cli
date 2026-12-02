@@ -6,4 +6,4 @@ publish = false
 [workspace]
 [dependencies]
 mio = { version = "=1.2.0", features = ["os-poll", "net"] }
-tokio = { version = "=1.52.3", features = ["rt-multi-thread", "time", "fs", "net"] }
+tokio = { version = "=1.54.1", features = ["rt-multi-thread", "time", "fs", "net"] }
