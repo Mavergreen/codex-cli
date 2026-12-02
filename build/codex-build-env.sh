@@ -97,14 +97,6 @@ codex_build_env() {
     CLANG_PREFIX=${CXX_x86_64_apple_darwin%/bin/clang++}
   else
     CLANG_PREFIX=$(sh "$BUILD_DIR/fetch-clang-22.sh" "$CLANG_PRODUCT")
-    # platform: the product's SDKs is a link to a directory its pkg does not carry: ../sdk109/SDKs,
-    #           which Longboat's sdk109 fills on an install (../var/$CLANG_PRODUCT/SDKs before
-    #           22.1.8-mavericks.11). Extracted, not installed, it dangles until made here.
-    if sdks=$(readlink "$CLANG_PREFIX/SDKs"); then
-      case "$sdks" in /*) ;; *) sdks="$CLANG_PREFIX/$sdks" ;; esac
-      mkdir -p "$sdks"
-    fi
-    ln -sfn "$SDK" "$CLANG_PREFIX/SDKs/MacOSX10.9.sdk"
   fi
   [ -x "$CLANG_PREFIX/bin/clang" ] && [ -x "$CLANG_PREFIX/bin/clang++" ] &&
     [ -d "$CLANG_PREFIX/SDKs/MacOSX10.9.sdk/usr/include" ] || {
