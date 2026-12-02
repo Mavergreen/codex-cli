@@ -1,0 +1,219 @@
+diff --git a/codex-rs/cli/src/doctor/security.rs b/codex-rs/cli/src/doctor/security.rs
+--- a/codex-rs/cli/src/doctor/security.rs
++++ b/codex-rs/cli/src/doctor/security.rs
+@@ -32,7 +32,105 @@
+ }
+ 
+ pub(super) async fn check() -> DoctorCheck {
++    #[cfg(target_os = "macos")]
++    if !std::path::Path::new("/usr/bin/systemextensionsctl").is_file()
++        && let Some(version) = product_command("/usr/bin/sw_vers", &["-productVersion"])
++            .await
++            .filter(|output| output.status.success())
++        && is_mavericks(&String::from_utf8_lossy(&version.stdout))
++    {
++        let (kexts, processes) = tokio::join!(
++            product_command("/usr/sbin/kextstat", &["-l"]),
++            product_command("/bin/ps", &["-axww", "-o", "comm="]),
++        );
++        return mavericks_endpoint_check(product_output(&kexts), product_output(&processes));
++    }
++
+     endpoint_check(endpoint_products().await)
++}
++
++#[cfg(any(target_os = "macos", test))]
++fn is_mavericks(version: &str) -> bool {
++    let mut components = version.trim().split('.');
++    components.next() == Some("10") && components.next() == Some("9")
++}
++
++#[cfg(target_os = "macos")]
++fn product_output(output: &Option<Output>) -> Option<&str> {
++    let output = output.as_ref().filter(|output| output.status.success())?;
++    std::str::from_utf8(&output.stdout).ok()
++}
++
++// Match exact legacy bundle IDs, not the modern system extension IDs.
++#[cfg(any(target_os = "macos", test))]
++const MAVERICKS_ENDPOINT_KEXTS: &[(&str, &str)] = &[
++    ("com.sophos.kext.sav", "Sophos Anti-Virus on-access scanner"),
++    ("com.symantec.kext.SymAPComm", "Symantec AutoProtect"),
++    ("com.sentinelone.sentinel-kext", "SentinelOne"),
++];
++
++// Defendpoint renamed the daemon bundle in 5.2. A launchd plist or a process
++// basename alone is insufficient. Read the running executable path instead.
++#[cfg(any(target_os = "macos", test))]
++const AVECTO_DAEMONS: &[&str] = &[
++    "/usr/local/libexec/Avecto/Defendpoint/1.0/PrivilegeGuardDaemon.app/Contents/MacOS/PrivilegeGuardDaemon",
++    "/usr/local/libexec/Avecto/Defendpoint/1.0/defendpointd.app/Contents/MacOS/defendpointd",
++];
++
++#[cfg(any(target_os = "macos", test))]
++fn mavericks_endpoint_check(kexts: Option<&str>, processes: Option<&str>) -> DoctorCheck {
++    let mut active = Vec::new();
++    if let Some(output) = kexts {
++        active.extend(
++            MAVERICKS_ENDPOINT_KEXTS
++                .iter()
++                .filter_map(|&(bundle, name)| {
++                    output
++                        .lines()
++                        .any(|line| line.split_whitespace().nth(5) == Some(bundle))
++                        .then_some(name)
++                }),
++        );
++    }
++    if processes.is_some_and(|output| {
++        output
++            .lines()
++            .any(|line| AVECTO_DAEMONS.contains(&line.trim()))
++    }) {
++        active.push("Avecto Defendpoint (BeyondTrust)");
++    }
++
++    let (status, summary) = match (kexts.is_some(), processes.is_some(), active.is_empty()) {
++        (_, _, false) => (
++            CheckStatus::Warning,
++            "known legacy endpoint components are active",
++        ),
++        (true, true, true) => (
++            CheckStatus::Ok,
++            "none of the checked endpoint components are active",
++        ),
++        (false, false, true) => (
++            CheckStatus::Warning,
++            "Mavericks endpoint protection inspection unavailable",
++        ),
++        _ => (
++            CheckStatus::Warning,
++            "Mavericks endpoint protection inspection incomplete",
++        ),
++    };
++    let mut check = DoctorCheck::new("security.endpoint", "security", status, summary)
++        .detail("Mavericks coverage: only the Sophos, Symantec, and SentinelOne kernel extensions and the Avecto daemon")
++        .detail("Other security products and Codex exclusions were not checked");
++    if !active.is_empty() {
++        check = check.detail(format!("Active endpoint components: {}", active.join(", ")));
++    }
++    if kexts.is_none() {
++        check = check.detail("Kernel extension inspection: unavailable");
++    }
++    if processes.is_none() {
++        check = check.detail("Avecto process inspection: unavailable");
++    }
++    check
+ }
+ 
+ pub(super) fn endpoint_check(inspection: EndpointInspection) -> DoctorCheck {
+diff --git a/codex-rs/cli/src/doctor/security_tests.rs b/codex-rs/cli/src/doctor/security_tests.rs
+--- a/codex-rs/cli/src/doctor/security_tests.rs
++++ b/codex-rs/cli/src/doctor/security_tests.rs
+@@ -182,3 +182,106 @@
+     );
+     assert_eq!(check.issues.len(), 1);
+ }
++
++#[test]
++fn mavericks_reports_a_loaded_sophos_scanner() {
++    let output = "  101    0 0xffffff7f8b17d000 0x5000 0x5000 com.sophos.kext.sav (9.0.11)\n";
++    let check = super::mavericks_endpoint_check(Some(output), Some(""));
++    assert_eq!(check.status, CheckStatus::Warning);
++    assert!(
++        check
++            .details
++            .iter()
++            .any(|detail| detail.contains("Sophos Anti-Virus"))
++    );
++    assert!(check.details.iter().any(|detail| detail.contains("only")));
++    assert!(
++        serde_json::to_string(&redacted_json_check(&check))
++            .unwrap()
++            .contains("Sophos Anti-Virus")
++    );
++    assert_eq!(check.remediation, None);
++}
++
++#[test]
++fn mavericks_absence_checks_only_the_exact_loaded_extension() {
++    let output = "  101    0 0xffffff7f8b17d000 0x5000 0x5000 com.sophos.kext.sav.extra (9.0.11)\n";
++    let check = super::mavericks_endpoint_check(Some(output), Some(""));
++    assert_eq!(check.status, CheckStatus::Ok);
++    assert!(check.summary.contains("none of the checked"));
++    assert!(!check.summary.contains("no endpoint protection"));
++}
++
++#[test]
++fn mavericks_failed_inspection_remains_unknown() {
++    let check = super::mavericks_endpoint_check(None, None);
++    assert_eq!(check.status, CheckStatus::Warning);
++    assert!(check.summary.contains("unavailable"));
++}
++
++#[test]
++fn legacy_endpoint_probe_is_specific_to_mavericks() {
++    assert!(super::is_mavericks("10.9.5\n"));
++    assert!(super::is_mavericks("10.9"));
++    assert!(!super::is_mavericks("10.8.5"));
++    assert!(!super::is_mavericks("10.14.6"));
++    assert!(!super::is_mavericks("15.2"));
++}
++
++#[test]
++fn mavericks_reports_both_known_loaded_scanners() {
++    let output = concat!(
++        "101 0 0xffffff7f81bc1000 0x5000 0x5000 com.sophos.kext.sav (9.0.61)\n",
++        "102 0 0xffffff7f93d00000 0x5000 0x5000 com.symantec.kext.SymAPComm (12.7.1f4)\n",
++    );
++    let check = super::mavericks_endpoint_check(Some(output), Some(""));
++    assert_eq!(check.status, CheckStatus::Warning);
++    let report = serde_json::to_value(redacted_json_check(&check)).unwrap();
++    assert_eq!(
++        report["details"]["Active endpoint components"],
++        "Sophos Anti-Virus on-access scanner, Symantec AutoProtect"
++    );
++}
++
++#[test]
++fn mavericks_reports_sentinelone_and_either_avecto_daemon() {
++    let extensions = "101 0 0xffffff7f81bc1000 0x5000 0x5000 com.sentinelone.sentinel-kext (2.0)\n";
++    for daemon in [
++        "/usr/local/libexec/Avecto/Defendpoint/1.0/PrivilegeGuardDaemon.app/Contents/MacOS/PrivilegeGuardDaemon",
++        "/usr/local/libexec/Avecto/Defendpoint/1.0/defendpointd.app/Contents/MacOS/defendpointd",
++    ] {
++        let check = super::mavericks_endpoint_check(Some(extensions), Some(daemon));
++        assert_eq!(check.status, CheckStatus::Warning);
++        let report = serde_json::to_value(redacted_json_check(&check)).unwrap();
++        assert_eq!(
++            report["details"]["Active endpoint components"],
++            "SentinelOne, Avecto Defendpoint (BeyondTrust)"
++        );
++    }
++}
++
++#[test]
++fn mavericks_requires_daemon_path_and_reports_partial_visibility() {
++    let check = super::mavericks_endpoint_check(
++        Some(""),
++        Some("/tmp/defendpointd\nPrivilegeGuardDaemon\n"),
++    );
++    assert_eq!(check.status, CheckStatus::Ok);
++    let check = super::mavericks_endpoint_check(
++        Some("101 0 0xffffff7f81bc1000 0x5000 0x5000 com.sentinelone.sentinel-kext (2.0)"),
++        None,
++    );
++    assert_eq!(check.status, CheckStatus::Warning);
++    let report = serde_json::to_value(redacted_json_check(&check)).unwrap();
++    assert_eq!(
++        report["details"]["Active endpoint components"],
++        "SentinelOne"
++    );
++    assert_eq!(
++        report["details"]["Avecto process inspection"],
++        "unavailable"
++    );
++    let check = super::mavericks_endpoint_check(None, Some(""));
++    assert_eq!(check.status, CheckStatus::Warning);
++    assert!(check.summary.contains("incomplete"));
++}
