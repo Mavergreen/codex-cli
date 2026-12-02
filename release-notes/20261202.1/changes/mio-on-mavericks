@@ -1,0 +1,1 @@
+The background server no longer stalls on a missed initial wakeup when starting, stopping or updating.

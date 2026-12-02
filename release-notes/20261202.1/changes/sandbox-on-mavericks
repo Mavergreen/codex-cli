@@ -1,0 +1,1 @@
+Sandboxed commands now start on Mavericks with network access or restricted reads, and protected directories cannot be renamed to bypass their restrictions.

@@ -86,7 +86,11 @@ EOF
     ln -s ../sdk109/SDKs "$BATS_TEST_TMPDIR/clang/$product_name/SDKs"
     printf '#!/bin/sh\n' > "$BATS_TEST_TMPDIR/clang/$product_name/bin/clang"
     printf '#!/bin/sh\n' > "$BATS_TEST_TMPDIR/clang/$product_name/bin/clang++"
-    chmod +x "$BATS_TEST_TMPDIR/clang/$product_name/bin/clang" "$BATS_TEST_TMPDIR/clang/$product_name/bin/clang++"
+    # the stand-in dsymutil records its arguments and makes the bundle it was asked for
+    printf '#!/bin/sh\necho "$*" >> "%s"\nmkdir -p "$3/Contents/Resources/DWARF"\n' "$BATS_TEST_TMPDIR/dsymutil-calls" \
+      > "$BATS_TEST_TMPDIR/clang/$product_name/bin/dsymutil"
+    chmod +x "$BATS_TEST_TMPDIR/clang/$product_name/bin/clang" "$BATS_TEST_TMPDIR/clang/$product_name/bin/clang++" \
+      "$BATS_TEST_TMPDIR/clang/$product_name/bin/dsymutil"
   done
   # platform: DYLD_LIBRARY_PATH matches by leaf name, so the inserted libc++ also answers for 10.9's
   #           /usr/lib/libc++.1.dylib and must be a real one: 10.9's own, copied. A modern Mac keeps
@@ -149,6 +153,63 @@ build() {
   cargo_lacks RUSTFLAGS
   grep -qx "CC_x86_64_apple_darwin=$BATS_TEST_TMPDIR/clang/clang22/bin/clang" "$cargo_env"
   grep -qx 'sdk=MacOSX10.9.sdk' "$(cd -P "$MAVERICKS_BUILD_ROOT" && pwd)/codex-native/build-manifest"
+}
+
+# spec: INGREDIENTS.md "Deviations" (limited debug info) -- the dSYMs carry the mangled names Drydock
+#       matches inlined code by
+@test "a build gives cargo limited, unsplit debug info and the wrapper that keeps the shipped binaries' temps" {
+  run build cross
+  succeeded
+  grep -qx CARGO_PROFILE_RELEASE_DEBUG=limited "$cargo_env"
+  grep -qx CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO=off "$cargo_env"
+  grep -qx "RUSTC_WRAPPER=$product/build/rustc-save-temps.sh" "$cargo_env"
+}
+
+@test "rustc's wrapper keeps temps for codex and codex_code_mode_host alone" {
+  run sh "$PRODUCT_ROOT/build/rustc-save-temps.sh" echo --crate-name codex --edition 2024
+  [ "$output" = "--crate-name codex --edition 2024 -C save-temps" ]
+  run sh "$PRODUCT_ROOT/build/rustc-save-temps.sh" echo --crate-name codex_code_mode_host
+  [ "$output" = "--crate-name codex_code_mode_host -C save-temps" ]
+  run sh "$PRODUCT_ROOT/build/rustc-save-temps.sh" echo --crate-name codex_core
+  [ "$output" = "--crate-name codex_core" ]
+  run sh "$PRODUCT_ROOT/build/rustc-save-temps.sh" echo -vV
+  [ "$output" = "-vV" ]
+}
+
+@test "the wrapper keeps the objects a debug map names and drops the bitcode save-temps also leaves" {
+  out="$BATS_TEST_TMPDIR/deps"
+  mkdir -p "$out"
+  fake="$BATS_TEST_TMPDIR/fake-rustc"
+  # the stand-in rustc writes what -C save-temps leaves for a binary crate, and one other crate's file
+  cat > "$fake" <<'FR'
+#!/bin/sh
+d=$(printf '%s\n' "$@" | sed -n '/^--out-dir$/{n;p;}')
+for k in rcgu.o rcgu.bc rcgu.thin-lto-input.bc rcgu.thin-lto-after-import.bc; do : > "$d/codex-0123456789abcdef.dep.a-cgu.0.rcgu.o.$k"; done
+: > "$d/codex-0123456789abcdef"
+: > "$d/libother-fedcba9876543210.rlib.bc"
+FR
+  chmod +x "$fake"
+  run sh "$PRODUCT_ROOT/build/rustc-save-temps.sh" "$fake" --crate-name codex --out-dir "$out" -C extra-filename=-0123456789abcdef
+  [ "$status" -eq 0 ]
+  [ -f "$out/codex-0123456789abcdef.dep.a-cgu.0.rcgu.o.rcgu.o" ]
+  [ -f "$out/codex-0123456789abcdef" ]
+  [ -f "$out/libother-fedcba9876543210.rlib.bc" ]
+  [ -z "$(find "$out" -name 'codex-0123456789abcdef.*.bc')" ]
+}
+
+@test "the wrapper passes on rustc's failure" {
+  run sh "$PRODUCT_ROOT/build/rustc-save-temps.sh" sh -c 'exit 3' --crate-name codex
+  [ "$status" -eq 3 ]
+}
+
+@test "each shipped binary gets a dSYM after the link, beside the link map and never in the artifact" {
+  run build cross
+  succeeded
+  root=$(cd -P "$MAVERICKS_BUILD_ROOT" && pwd)
+  grep -qx "$root/codex-cross/codex -o $root/objc-cross/dsym/codex.dSYM" "$BATS_TEST_TMPDIR/dsymutil-calls"
+  grep -qx "$root/codex-cross/codex-code-mode-host -o $root/objc-cross/dsym/codex-code-mode-host.dSYM" "$BATS_TEST_TMPDIR/dsymutil-calls"
+  [ -d "$root/objc-cross/dsym/codex-code-mode-host.dSYM" ]
+  [ -z "$(find "$root/codex-cross" -name '*.dSYM')" ]
 }
 
 @test "a cross build refuses an SDK path that cargo would split" {
@@ -335,6 +396,78 @@ provider_reaches_cargo() {
   run build native
   [ "$status" -ne 0 ]
   [[ "$output" == *"not exactly one crate index"* ]] || false
+}
+
+# linux_host: uname says x86_64 Linux, and shipyard's cargo-env.sh is a stand-in that records its
+# arguments and prints, as --sh does, a pinned rust and an installed clang22 prefix whose SDKs already
+# holds the SDK. That prefix is read-only, as /usr/local/mavergreen/clang22 is to a runner's user.
+linux_host() {
+  mkdir -p "$stand_ins/linux"
+  printf '#!/bin/sh\ncase "$1" in -s) echo Linux ;; -m) echo x86_64 ;; *) exec /usr/bin/uname "$@" ;; esac\n' \
+    > "$stand_ins/linux/uname"
+  chmod +x "$stand_ins/linux/uname"
+  # platform: this host's own stevedore, and a plistutil that converts with its plutil: the stand-in
+  #           uname would otherwise fetch the Linux stevedore, which cannot run here.
+  STEVEDORE=$(PATH="$outer_path" sh "$real_shipyard/fetch_stevedore.sh"); export STEVEDORE
+  printf '#!/bin/sh\n[ "$1" = --version ] && { echo "plistutil 2.3.0"; exit 0; }\nexec plutil -convert xml1 -o "$4" "$2"\n' \
+    > "$stand_ins/linux/plistutil"
+  chmod +x "$stand_ins/linux/plistutil"
+  lin="$BATS_TEST_TMPDIR/clang22-linux"
+  mkdir -p "$lin/bin" "$lin/SDKs"
+  ln -s "$sdk" "$lin/SDKs/MacOSX10.9.sdk"
+  for t in clang clang++ llvm-ar llvm-nm; do printf '#!/bin/sh\n' > "$lin/bin/$t"; chmod +x "$lin/bin/$t"; done
+  printf '#!/bin/sh\necho "$*" >> "%s"\nmkdir -p "$3/Contents/Resources/DWARF"\n' "$BATS_TEST_TMPDIR/dsymutil-calls" > "$lin/bin/dsymutil"
+  chmod +x "$lin/bin/dsymutil"
+  chmod -R a-w "$lin"
+  rm "$shipyard/cargo-env.sh"
+  cat > "$shipyard/cargo-env.sh" <<CE
+#!/bin/sh
+printf '%s\n' "\$*" > "$BATS_TEST_TMPDIR/cargo-env-args"
+cat <<'E'
+export CARGO='$rust/bin/cargo'
+export RUSTC='$rust/bin/rustc'
+export CARGO_BUILD_TARGET='x86_64-apple-darwin'
+export CARGO_TARGET_X86_64_APPLE_DARWIN_LINKER='$lin/bin/clang++'
+export CC_x86_64_apple_darwin='$lin/bin/clang'
+export CXX_x86_64_apple_darwin='$lin/bin/clang++'
+export SDKROOT='$sdk'
+export MACOSX_DEPLOYMENT_TARGET='10.9'
+E
+CE
+  printf '#!/bin/sh\necho "codex fetcher ran" >&2\nexit 9\n' > "$product/build/fetch-rust.sh"
+  printf '#!/bin/sh\necho "codex fetcher ran" >&2\nexit 9\n' > "$product/build/fetch-clang-22.sh"
+}
+
+linux_build() {
+  MODE_FOR_TEST=cross PATH="$stand_ins/linux:$outer_path" sh "$product/build/build-codex.sh" cross
+}
+
+@test "a cross build on Linux takes its toolchain, compilers and SDK from shipyard's cargo-env.sh" {
+  linux_host
+  run linux_build
+  chmod -R u+w "$lin"
+  succeeded
+  [ "$(cat "$BATS_TEST_TMPDIR/cargo-env-args")" = "--sh $product/components/rust $product/components/clang-22" ]
+  grep -qx "SDKROOT=$sdk" "$cargo_env"
+  grep -qx "CC_x86_64_apple_darwin=$lin/bin/clang" "$cargo_env"
+  grep -qx "CARGO_TARGET_X86_64_APPLE_DARWIN_LINKER=$lin/bin/clang++" "$cargo_env"
+  cargo_lacks CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS
+  grep -qx 'sdk=MacOSX10.9.sdk' "$(cd -P "$MAVERICKS_BUILD_ROOT" && pwd)/codex-cross/build-manifest"
+  grep -qx 'decl_reader=plistutil 2.3.0' "$(cd -P "$MAVERICKS_BUILD_ROOT" && pwd)/codex-cross/build-manifest"
+}
+
+@test "a native build is refused on Linux" {
+  linux_host
+  MODE_FOR_TEST=native PATH="$stand_ins/linux:$outer_path" run sh "$product/build/build-codex.sh" native
+  chmod -R u+w "$lin"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"build-codex: native builds run on Mac OS X 10.9"* ]] || false
+}
+
+@test "the manifest records which tool read the provider declaration" {
+  run build native
+  succeeded
+  grep -qx 'decl_reader=plutil' "$(cd -P "$MAVERICKS_BUILD_ROOT" && pwd)/codex-native/build-manifest"
 }
 
 @test "a 10.9 host builds native and refuses cross; a modern host builds cross and refuses native" {

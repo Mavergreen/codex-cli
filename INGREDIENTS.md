@@ -5,7 +5,7 @@
 | OpenAI Codex | `components/codex/version`: `REF=rust-v0.161.0`, `DIGEST=979011409de0a60b52f179721948e65531d26144`, the family's tag-with-commit pin. Renovate (`git-refs` on `openai/codex`, with a versioning that admits only `rust-v<x.y.z>`, so prereleases such as `rust-v0.162.0-alpha.1` are never proposed) moves REF and DIGEST together. A bump publishes a Codex build, never a pkg | CLI source and Cargo workspace, built into the Codex builds the package installs |
 | Mavergreen Rust toolchain (`rust` on 10.9, `rust-cross` on a modern Mac) | `components/rust/version` (`1.99.0-mavericks.2`, the first release whose `rustc` defers its back-fill to a linker that already links `librecaulk.a`, as clang-22's `clang++` does); the released `.pkg` is verified against the release's `SHA256SUMS` and extracted under the build root, never installed. Renovate tracks it (`github-releases` on `Mavergreen/rust`, `-mavericks.N` versioning); a merged bump publishes a Codex build, never a pkg. `build/check-rust-pin.sh` refuses a pin whose upstream version is older than Codex's `rust-toolchain.toml` channel (`1.95.0`); a newer one builds it | Rust compiler, Cargo, and target support for `x86_64-apple-darwin` on 10.9 |
 | Mavergreen clang-22 (`clang22` on 10.9, `clang22-cross` on a modern Mac, and `libcxx22`) | `components/clang-22/version` (`22.1.1-mavericks.8`). Each pkg is verified against the release's `SHA256SUMS` by `build/fetch-clang-22.sh` and extracted under the build root, never installed. Renovate tracks it (`github-releases` on `Mavergreen/clang-22`, `-mavericks.N` versioning); a merged bump publishes a Codex build, never a pkg | C and C++ compiler for Codex's native dependencies (`CC_x86_64_apple_darwin`, `CXX_x86_64_apple_darwin`), and its `clang++` is the linker (`CARGO_TARGET_X86_64_APPLE_DARWIN_LINKER`). `libcxx22` is the libc++ runtime that the build-time `protoc` runs on, natively only. It is never linked into the shipped binaries |
-| Mavergreen Recaulk Objective-C provider (`recaulk.nsworkspace.open-urls.v1`) | `components/recaulk/version` (`20261108.4`, a Recaulk release tag, `YYYYMMDD.N`), the release that carries the provider and its source receipt (`share/recaulk/objc-source.receipt`). The released pkg is fetched and verified against the release's `SHA256SUMS` by shipyard's `fetch_product_pkg.sh` and extracted under the build root, never installed. A development build names a staged prefix (Recaulk's `build/build-objc.sh STAGE WORK`) with `CODEX_DEV_RECAULK_PREFIX`: its manifest says `recaulk_origin=development`, its version is `<codex>-mavericks.0`, and packaging refuses it. Renovate tracks the pin (`github-releases` on `Mavergreen/recaulk`, `YYYYMMDD.N` versioning); a bump must pass the gate test (`tests/objc-gate-test.sh`) and the publication check before it merges, and a merged bump publishes a Codex build, never a pkg | `lib/librecaulk-objc.a`, linked into the `codex` binary alone by patch 0014 with shipyard's `objc-provider-link-args.sh` arguments, back-fills `-[NSWorkspace openURLs:withApplicationAtURL:options:configuration:error:]`, which `codex login` sends through `webbrowser`, on 10.9 |
+| Mavergreen Recaulk Objective-C provider (`recaulk.nsworkspace.open-urls.v1`) | `components/recaulk/version` (`20261201.1`, a Recaulk release tag, `YYYYMMDD.N`), the release that carries the provider and its source receipt (`share/recaulk/objc-source.receipt`). The released pkg is fetched and verified against the release's `SHA256SUMS` by shipyard's `fetch_product_pkg.sh` and extracted under the build root, never installed. A development build names a staged prefix (Recaulk's `build/build-objc.sh STAGE WORK`) with `CODEX_DEV_RECAULK_PREFIX`: its manifest says `recaulk_origin=development`, its version is `<codex>-mavericks.0`, and packaging refuses it. Renovate tracks the pin (`github-releases` on `Mavergreen/recaulk`, `YYYYMMDD.N` versioning); a bump must pass the gate test (`tests/objc-gate-test.sh`) and the publication check before it merges, and a merged bump publishes a Codex build, never a pkg | `lib/librecaulk-objc.a`, linked into the `codex` binary alone by patch 0014 with shipyard's `objc-provider-link-args.sh` arguments, back-fills `-[NSWorkspace openURLs:withApplicationAtURL:options:configuration:error:]`, which `codex login` sends through `webbrowser`, on 10.9 |
 | Mavergreen shipyard | `v1.0.487` or later: that release (shipyard commit `b3b9a91`) added the `codex-cli` registry row the updater and packaging need. The fetch scripts verify their downloads (Rust, clang-22 and `rusty_v8`) with `shipyard_fetch_verified`, called by its canonical name in `build/fetch-release-pkg.sh` and `build/fetch-rusty-v8.sh`, so they do not depend on the `mav_*` aliases. The workflows pin `Mavergreen/shipyard/...@v1`, which Renovate's github-actions manager tracks, and `@v1` moving publishes nothing by itself | SDK, build mode, source fetch, compatibility, and package helpers |
 | Wowfunhappy's AquaTransport (runtime requirement, not a build input) | `components/aquatransport/min-version`, the oldest release that has the TLS fixes Codex's native-tls needs: 2026.10.25. Before such a release existed it held `unreleased`, which the release workflow (`build/check-aquatransport-pin.sh`), both workflows' 10.9 jobs and the nightly `reconcile.yml` still refuse, so no pkg or build can be published from that pin. The pin is copied to `tree/share/codex-cli/aquatransport-min-version`, and a test keeps the two identical. When the pin moves, the Mavericks VM image (Mavergreen/mavericks-vm) must carry at least that release; the VM jobs refuse an older one. Not on Renovate: AquaTransport is a dmg, not a tracked release | The launcher reads the `Wowfunhappy.AquaTransport` pkg receipt (`pkgutil --pkg-info`, `YYYY.MM.DD`) and refuses to run Codex without it or with an older one, because Codex's HTTPS clients use native-tls, which goes through AquaTransport on 10.9 (patch 0001 once forced rustls instead). AquaTransport speaks TLS 1.0 to 1.3, so Codex's native-tls to rustls fallback, which exists because modern macOS's Secure Transport lacks TLS 1.3, is not needed here. Two paths still verify through rustls, with roots that `rustls-native-certs` reads from the 10.9 keychain: WebSockets (`codex-websocket-client` always uses rustls) and the OTLP gRPC exporter. On those paths AquaTransport's ModernRootCertificates may still matter, which release testing checks. The `codex-http-client` tests of that fallback pass on 10.9 with 2026.10.25, which returns stock Secure Transport's handshake failure codes. The family's 10.9 VM image already carries AquaTransport, so the VM jobs install nothing and only check the receipt |
 | Sparkle, in the updater | shipyard's `fetch_sparkle_framework.sh`, pinned by hash there; the family EdDSA public key is `updater/ed25519_key.pub`, the same file every Mavergreen product carries | Update channel for the package itself: the launcher, the installer and the updater. Codex builds never go through it. Untrackable here: shipyard owns the Sparkle pin |
@@ -21,11 +21,13 @@ alone, so it is its own upstream, versioned by `UPSTREAM_VERSION` (the pkg's own
 `components/codex/min-pkg` is the oldest pkg (`YYYYMMDD.N`) the current source needs, or empty; each
 build records it in its channel metadata (see "A build that needs a newer pkg").
 
-Not ingredients: `rg` and `ed25519` are required at install and run time
-(`tree/share/codex-cli/requires`, checked by the pkg's preinstall and by the launcher), not shipped
-in this package. Each build's `codex-path/rg` is a two-line script that runs the `rg` package's
-`/usr/local/mavergreen/rg/bin/rg`, so no other `rg` is fetched or pinned, and the installer checks
-each build's signature with the `ed25519` package's `ed25519-verify`. What CI tests against is
+`rg` and `ed25519` are required at install and run time
+(`tree/share/codex-cli/requires`, checked by the pkg's preinstall and by the launcher). The pkg does
+not ship them, and the standalone archive bundles them (see "Standalone archive"). Each build's
+`codex-path/rg` is a two-line script that runs the rg Codex is handed in `CODEX_MAVERGREEN_RG` (the
+archive's own), else the `rg` package's `/usr/local/mavergreen/rg/bin/rg`. The installer checks
+each build's signature with the archive's `ed25519-verify`, else the `ed25519` product's beside its
+tree. What CI tests against is
 pinned all the same: the 10.9 smokes install, and `builds.yml` signs with, the releases named in
 `components/rg/version` and `components/ed25519/version`, which `build/fetch-required-pkg.sh` fetches
 and checks against that release's `SHA256SUMS` and Renovate's `github-releases` moves. The pins say
@@ -130,6 +132,7 @@ hand-written. `VERSION` is the pkg's own `YYYYMMDD.N`. The tree is:
 | `libexec/codex-cli/lib.sh`, `link.sh` | the launcher's modules |
 | `libexec/codex-cli/install.sh` | the installer, derived from upstream's `install.sh` (see `PROVENANCE.md`) |
 | `share/codex-cli/requires` | `rg` and `ed25519`, which the preinstall and the launcher require |
+| `share/codex-cli/version` | the release's `YYYYMMDD.N`, which the installer reads where there is no `mavergreen.plist` |
 | `share/codex-cli/ed25519_key.pub` | the family EdDSA public key, against which the installer checks each build's signature |
 | `share/doc/codex-cli/` | the repo's `README.md`, copied at package time as mavergreen-gh does, and the `LICENSE` and `NOTICE` of Codex, which the installer is derived from |
 
@@ -164,7 +167,7 @@ in. Its header lists every change from upstream's.
 **A Codex build.** `packaging/build-codex-package.sh CODEX-OUT BUILD-ID OUT-DIR` lays a build's
 artifact directory (`codex-native` or `codex-cross`) out as upstream's package:
 `bin/codex`, `bin/codex-code-mode-host`, an empty `codex-resources/`, `codex-path/rg` (a script that
-execs the `rg` package's `rg`), `codex-package.json` (upstream's fields plus `"mavergreenBuild":"<ID>"`), and
+execs the handed rg, else the `rg` package's `rg`), `codex-package.json` (upstream's fields plus `"mavergreenBuild":"<ID>"`), and
 the artifact's `build-manifest`, `LICENSE` and `NOTICE`, in
 `OUT-DIR/codex-package-x86_64-apple-darwin-<ID>.tar.gz`. It refuses an artifact with a voice
 runtime. Upstream's macOS package can also carry OpenAI's prebuilt zsh fork in `codex-resources/`;
@@ -173,11 +176,9 @@ this one never does (see "Deviations").
 `check-readme-reviewed.sh`, run by shipyard's `publish-release.yml`, refuses a release while
 `README.md` carries shipyard's unreviewed-README marker line. The maintainer's edit removed it.
 
-The updater is an off-by-default CMake option, `-DCODEX_BUILD_UPDATER=ON`, because it needs `codex-cli`
-in the installed shipyard's product registry (`codex-cli dev.mavergreen.codex-cli codex-cli`). The row arrived in shipyard commit `b3b9a91`, released as `v1.0.487`; packaging and the updater were verified against that
-registry with no override. It stays off by default, as in mavergreen-gh. The updater's version is the
-pkg's own, from `VERSION` (else `UPSTREAM_VERSION`), as mavergreen-claude-code's is, because Sparkle
-compares the feed's version with the bundle's. The updater never links the CLI binary.
+The updater is built by shipyard's `build_updater.sh` with clang22, x86_64 only, on whatever host
+the job runs on (Linux for releases). Its version is the pkg's own, as mavergreen-claude-code's is,
+because Sparkle compares the feed's version with the bundle's. The updater never links the CLI binary.
 
 ## The builds channel
 
@@ -283,15 +284,32 @@ a Codex bump updates it here along with the DIGEST in `components/codex/version`
   build and does not run on 10.9. It is left as upstream's, unpatched, and unsupported.
 - **`codex-path/rg` is the family's `rg`.** Upstream's package carries BurntSushi's macOS `rg` in
   `codex-path/`, which Codex puts first on the agent shell's `PATH`. Here it is a script,
-  `exec /usr/local/mavergreen/rg/bin/rg "$@"`, for the `rg` package the pkg requires, as pi uses
-  that `rg`. It is not a link because the app-server daemon copies the package and refuses any link
+  `exec "${CODEX_MAVERGREEN_RG:-/usr/local/mavergreen/rg/bin/rg}" "$@"`. Under the pkg it runs the
+  `rg` package the pkg requires, as pi uses that `rg`; under the standalone archive, the rg the
+  archive carries. It is not a link because the app-server daemon copies the package and refuses any link
   that resolves outside it.
 - **Updates come from this product's builds.** The startup check, `codex update`, `codex doctor`
   and the app-server daemon's background updates all use the builds channel and the package's
   installer, never OpenAI's releases (0011 to 0013). Their wording and defaults are upstream's: the
   startup check and the daemon are on.
+- **Recaulk's `objc-providers.json` is read as a plist (interim).** `build/fetch-recaulk-objc.sh` and
+  `build/objc-build-evidence.sh` read the provider declaration by converting its JSON to an xml1 plist
+  (`build/decl-plist.sh`: `plutil` on a Mac, libplist's `plistutil` on Linux, from Ubuntu's unpinned
+  `libplist-utils`) and reading that with shipyard's `stevedore plist get`. It reads metadata only
+  and builds nothing, so the distro tool is not pinned; the build manifest records it as
+  `decl_reader`. It ends in the first release after Drydock ships a schema-aware `drydock-objc`
+  manifest query, which these reads then use.
 - **Biometric user verification reports unsupported** (0004), because it needs LocalAuthentication
   and Secure Enclave APIs, which 10.9 lacks. It cannot be turned on.
+- **Limited debug info.** Release builds use `debug = "limited"`, not upstream's `"line-tables-only"`
+  (`split-debuginfo` stays `"off"`), set by `build/codex-build-env.sh`. Drydock matches an
+  Objective-C send inside inlined code by the linkage names in DWARF, which line tables alone lack.
+  `build/rustc-save-temps.sh` keeps the post-LTO objects of `codex` and `codex-code-mode-host`, which
+  their debug maps name, and `build/build-codex.sh` runs `dsymutil` on each binary after the link,
+  into `objc-MODE/dsym/`. The dSYMs are for the Objective-C gate alone: never in the pkg or the
+  archive. Debug info is part of rustc's crate hash, so this changed the shipped code once, when it
+  was adopted; keeping the objects changes none (`__text` measured identical with and without).
+  Reconsider when Drydock can match inlined code without linkage names.
 
 ## Versioning
 
@@ -422,3 +440,30 @@ Open shipyard dependency: a pkg built on a modern Mac that tags files with
 `com.apple.provenance` (macOS 27) carries `._` entries and is not releasable until shipyard fixes
 it. The cross pkg was therefore packaged on 10.9. CI-built pkgs are likely fine, but that is
 unmeasured, and measuring it is shipyard's.
+
+## Standalone archive
+
+The release's primary form is `codex-cli-VERSION-macos-x86_64.tar.gz`, and the pkg is derived from it
+(the maintainer's archive-first ruling, 2026-11-23). `packaging/build-standalone.sh` stages:
+- `tree/` as committed, less the pkg-only `libexec/mavergreen`;
+- the README and `share/codex-cli/version`;
+- each requirement `packaging/codex-cli.standalone-bundled` names, unpacked from its pinned release without
+  its manifest, under `libexec/codex-cli/bundled/SHORT`.
+
+It is archived with shipyard's `stage_standalone.sh` and judged by `check-standalone-archive.sh`.
+`packaging/build-pkg.sh` makes the pkg from it with shipyard's `stage_pkg_from_archive.sh`. That
+checks the archive, drops the bundled requirements (each must be one of `requires`) and adds the
+uninstall hook. `tests/build-pkg-test.sh` checks that the result is the pkg as it was before the
+archive.
+
+A tree with `libexec/codex-cli/bundled` is the archive's, and in it:
+- the launcher meets each requirement with the bundled copy;
+- it links `~/.local/bin/codex` to itself;
+- it hands Codex `CODEX_MAVERGREEN_INSTALLER` (its own installer, which `codex update` and the
+  app-server daemon run, per patches 0011 to 0013) and `CODEX_MAVERGREEN_RG`.
+
+The installer names no install prefix. It finds its tree from its own path, or from
+`CODEX_MAVERGREEN_INSTALLER` when it is piped to `sh -s`. A build that needs a newer archive installs
+nothing and says where to download one: the archive has no updater.
+`packaging/install-standalone.sh`, published beside `install.sh`, is its no-sudo one-liner. It
+unpacks the latest archive under `~/.local/share/codex-cli` and links `~/.local/bin/codex`.

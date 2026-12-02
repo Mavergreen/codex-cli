@@ -5,7 +5,7 @@ pinned in `components/codex/version`. Each patch also applies on its own to that
 --check` runs on all of them before any is applied. A new patch is added only for an
 incompatibility measured on Mac OS X 10.9, or to make Codex update from this product's own builds
 rather than OpenAI's. Patches 0004 to 0007 are Wowfunhappy's; `PROVENANCE.md` says where each came
-from. 0008, 0009 and 0011 to 0015 are this product's own. 0001, 0002, 0003 and 0010 are removed,
+from. 0008, 0009 and 0011 to 0016 are this product's own. 0001, 0002, 0003 and 0010 are removed,
 and their numbers are not reused: "Removed patches"
 at the end says what each did and why it went.
 
@@ -22,21 +22,29 @@ at the end says what each did and why it went.
 
 ## 0006-seatbelt-policies.patch
 
-- **What:** `codex-rs/sandboxing/src/seatbelt_base_policy.sbpl` and
-  `seatbelt_preferences_policy.sbpl` are rewritten so 10.9's Seatbelt can parse them, and
-  `seatbelt_tests.rs` gains `generated_seatbelt_profile_is_accepted_by_sandbox_exec`, which runs
-  the generated profile through `sandbox-exec`.
+- **What:** `codex-rs/sandboxing/src/seatbelt_base_policy.sbpl`,
+  `seatbelt_preferences_policy.sbpl`, `seatbelt_network_policy.sbpl` and
+  `seatbelt_read_only_platform_defaults.sbpl` are made readable by 10.9's Seatbelt.
+  `generated_seatbelt_profiles_are_accepted_by_sandbox_exec` runs 72 composed profiles through
+  the real `sandbox-exec`: read-only/workspace-write, unrestricted/restricted reads, network
+  disabled/enabled, three process/helper profiles, and direct/managed-proxy/Unix-socket rules.
+  The Mavericks release acceptance job also runs `tests/seatbelt-profiles-test.sh` against the
+  staged binary, checking process startup, read/write confinement and local TCP access.
   `base_policy_allows_kmp_registration_shm_read_create_and_unlink` now expects the guarded KMP
   rule.
 - **Why:** 10.9 rejects a target filter on `process-info*` and on `process-info-listpids`, and has
-  no `sysctl-name`, `ipc-posix-name-regex` or `ipc-posix-name-prefix` filter and no
-  `iokit-registry-entry-class`. Rust executables need `sysctl-read` at startup.
+  no `sysctl-name`, `sysctl-name-regex`, `ipc-posix-name-regex` or `ipc-posix-name-prefix` filter
+  and no `iokit-registry-entry-class`. Restricted-read defaults also use newer operations,
+  `path-ancestors` and `FSIOC_CAS_BSDFLAGS`. Rust executables need `sysctl-read` at startup.
 - **Invariant kept:** every newer-macOS rule stays behind `(if (defined? …))`. An unfiltered
   fallback is added only where 10.9 cannot parse the filter: `(allow sysctl-read)` when
   `sysctl-name` is undefined. The six target-filterable `process-info-*` operations keep the
   same-sandbox restriction; `process-info-listpids` is allowed without a target. This split, and
   `(literal "/dev/null")` for `(path "/dev/null")`, apply on every macOS release. Where
   `iokit-registry-entry-class` is undefined, it is defined as `iokit-user-client-class`.
+  Where `file-test-existence` is undefined, it uses the older `file-read-metadata` operation.
+  The base sysctl fallback already covers the network fragment, so that fragment needs no broader
+  fallback. Newer restricted-read operations are omitted only where their symbols are undefined.
 - **When to reconsider:** when the floor rises past 10.9, or upstream guards these rules itself.
 
 ## 0007-seatbelt-runtime-policy.patch
@@ -44,11 +52,16 @@ at the end says what each did and why it went.
 - **What:** `codex-rs/sandboxing/src/seatbelt.rs` puts the `xpc-service-name-prefix` mach-lookup
   deny and the `system-fcntl` deny behind `(if (defined? …))`. `seatbelt_daemon.rs` keeps the
   pathname-qualified unix-socket deny for the daemon directory when `ipc-posix-name-prefix` is
-  defined, and otherwise denies all outbound unix-socket connections.
+  defined, and otherwise denies all outbound unix-socket connections. Pathname-scoped Unix-socket
+  grants are likewise guarded: on 10.9 they grant no socket access. Directory unlink denies omit
+  their `vnode-type DIRECTORY` filter on 10.9, where that filter silently fails to match renames;
+  literal file roots retain replacement and deletion support.
 - **Why:** 10.9 defines neither `xpc-service-name-prefix` nor `system-fcntl`, and rejects pathname
-  filters nested inside `unix-socket`.
+  filters nested inside `unix-socket`. It also accepts `vnode-type DIRECTORY` in an unlink deny
+  without actually preventing directory renames; a real rename probe confirmed the bypass.
 - **Invariant kept:** newer-macOS rules stay behind `(if (defined? …))`. The 10.9 fallback for the
-  daemon socket is a broader deny, so the daemon boundary still holds.
+  daemon socket and directory unlink protections are broader denies, so the boundaries still hold.
+  Explicit Unix-socket allowlists are unavailable on 10.9 rather than expanded to unrestricted IPC.
 - **When to reconsider:** when the floor rises past 10.9, or upstream guards these rules itself.
 - **Trimmed:** Wowfunhappy's runtime patch also changed `codex-rs/cli/src/debug_sandbox.rs` to
   deny TIOCSTI by number. That section is dropped. At the pinned commit, `debug_sandbox.rs`
@@ -101,10 +114,12 @@ at the end says what each did and why it went.
   installer (`/usr/local/mavergreen/codex-cli/libexec/codex-cli/install.sh`) and the package's
   updater. Its `BuildId` reads a build identity, `<x.y.z>-mavericks.<N>` with N at least 1 and no
   leading zero, as the channel's identity rule has it, or a plain `x.y.z` as build 0, and orders
-  builds by Codex version and then by build number.
+  builds by Codex version and then by build number. Its `installer_path()` is
+  `$CODEX_MAVERGREEN_INSTALLER` when that is an absolute path, else the package's installer: the
+  standalone archive's launcher names its own installer there.
   `CodexPackageManifest` in `install-context/src/lib.rs` reads `codex-package.json`'s
   `mavergreenBuild`, and `current_build_id` returns it for the running package. Tests in
-  `mavergreen.rs` cover parsing, ordering and the manifest.
+  `mavergreen.rs` cover parsing, ordering, the manifest and the installer path.
 - **Why:** a rebuild of the same Codex version, for a patch or a toolchain change, must reach users
   as an update, while `codex --version` keeps printing OpenAI's version. Upstream's update check
   compares versions with `parse_version`, which reads only `x.y.z`, so it cannot tell
@@ -124,14 +139,18 @@ at the end says what each did and why it went.
   cask probe is removed, and installs from Homebrew, npm, bun, vp or pnpm check nothing. The
   standalone update action (`codex-rs/tui/src/update_action.rs`), which `codex update` and the
   startup notice run, is `CODEX_NON_INTERACTIVE=1 exec /bin/sh
-  /usr/local/mavergreen/codex-cli/libexec/codex-cli/install.sh` instead of piping
+  "${CODEX_MAVERGREEN_INSTALLER:-/usr/local/mavergreen/codex-cli/libexec/codex-cli/install.sh}"`,
+  so the standalone archive's installer serves it too (tested by
+  `standalone_unix_update_runs_the_installer_the_environment_names`), instead of piping
   `chatgpt.com/codex/install.sh` into `sh`. The Windows action only reports that it is unsupported.
   When the installer exits 3 because the newest build needs a newer codex-cli package,
   `codex update` (`codex-rs/cli/src/main.rs`) says so, where to get the newer package (its updater,
   or the package's latest release), and to run it again then, rather than that the command failed.
   It does not assume the updater opened, since a run with nobody at a terminal opens nothing; the
   installer's own lines come first, as before.
-  The two standalone history-cell snapshots show the new commands. `codex doctor`'s update section
+  The two standalone history-cell snapshots show the new commands. Upstream's test that the Unix
+  update fails when its installer download fails becomes a test that it fails when the installed
+  installer is missing. `codex doctor`'s update section
   names the running build (`running build: <ID>`) and, for a standalone install, the `latest.json`
   it checks (`update channel: <URL>`). When the newest build is a rebuild of the running Codex
   version, the startup notice and its history cell (`tui/src/update_prompt.rs`,
@@ -151,8 +170,9 @@ at the end says what each did and why it went.
 ## 0013-daemon-updates-through-the-package-installer.patch
 
 - **What:** `codex-rs/app-server-daemon/src/update_loop.rs`: the app-server daemon's background
-  update loop, and the migration its manual update runs, read the package's installer from disk at
-  0011's path instead of downloading `https://chatgpt.com/codex/install.sh`. A failed scheduled
+  update loop, and the migration its manual update runs, read the installer from disk at 0011's
+  `installer_path()`, and pipe it to `sh -s` with `CODEX_MAVERGREEN_INSTALLER` set to that path so
+  the installer knows its tree (`the_piped_installer_is_told_where_it_lives`), instead of downloading `https://chatgpt.com/codex/install.sh`. A failed scheduled
   update is logged on the updater's stderr (`warning: scheduled update failed: …`) where upstream
   dropped it. Upstream adds the tail of the installer's stderr to a failure's message, but exit 3
   is not a failure, so it gets its own message that says why: the newest build needs a newer
@@ -264,3 +284,21 @@ at the end says what each did and why it went.
   identifies the install as standalone by itself, and an ordinary Codex update no longer goes
   through Sparkle. The one part still needed, sending the user to the updater when a build needs
   a newer package, moved into the package's installer, which exits 3 for such a build.
+
+## 0016-mio-mavericks-waker.patch
+
+- **What:** locks registry Mio to1.2.0 with its published checksum, leaving Tokio1.52.3 and
+  every other selected dependency unchanged. This is a deliberate Darwin compatibility pin.
+- **Why:** Mio1.2.4 submits an initial EV_ADD|EV_ONESHOT+NOTE_TRIGGER, whose trigger stock10.9
+  drops. Mio1.2.0 first registers EV_ADD|EV_CLEAR|EV_RECEIPT, then triggers the existing knote;
+  its wake, Tokio timer and runtime shutdown probes pass without RecaulkKernelFixes.
+- **Invariant kept:** upstream registry provenance, no modified shared Cargo cache or vendored
+  code, and no daemon timeout/retry workaround. Full locked application metadata validates.
+  This product builds macOS artifacts; the intervening upstream changelog's Windows, Linux,
+  Haiku, Solaris and BSD fixes are not needed by its Darwin kqueue runtime.
+- **When to reconsider:** after a newer Mio release or a reviewed targeted correction passes
+  initial/repeated/concurrent wake and Tokio runtime-drop tests on stock10.9. Kernel fixes
+  may also be installed, but application compatibility must not silently depend on them.
+- **Evidence/limit:** `diagnostics/mio-compat` contains locked minimal probes and reproduction.
+  New full Codex build/daemon/update acceptance remains required before release; the old
+  verified candidate does not gain this change by metadata or repackaging.

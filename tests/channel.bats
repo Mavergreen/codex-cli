@@ -269,9 +269,15 @@ sign() {
     --id "$1" --key-env SECRET_KEY --signer "$work/bin/fake-signer"
 }
 
+# Mavericks env has no -u; keep the caller unchanged while removing the key.
+without_key() (
+  unset SECRET_KEY
+  "$@"
+)
+
 # upload runs with the key unset: it must never need it
 upload() {
-  env -u SECRET_KEY sh "$build/channel-publish.sh" upload --repo Mavergreen/codex-cli --tag codex-builds \
+  without_key sh "$build/channel-publish.sh" upload --repo Mavergreen/codex-cli --tag codex-builds \
     --dir "$work/dir" --id "$1"
 }
 
@@ -374,7 +380,7 @@ publish() {
 
 @test "an unset key variable is refused before anything is changed" {
   stage "$NEW" ""
-  run env -u SECRET_KEY sh "$build/channel-publish.sh" sign --repo R --tag T --dir "$work/dir" \
+  run without_key sh "$build/channel-publish.sh" sign --repo R --tag T --dir "$work/dir" \
     --id "$NEW" --key-env SECRET_KEY --signer "$work/bin/fake-signer"
   [ "$status" -eq 1 ]
   [ ! -s "$FAKE_LOG" ]
@@ -663,7 +669,7 @@ real_sign() {
 }
 
 verified_upload() {
-  env -u SECRET_KEY sh "$build/channel-publish.sh" upload --repo Mavergreen/codex-cli --tag codex-builds \
+  without_key sh "$build/channel-publish.sh" upload --repo Mavergreen/codex-cli --tag codex-builds \
     --dir "$work/dir" --id "$1" --verify-with "$work/key.pub"
 }
 
