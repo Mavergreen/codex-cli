@@ -22,20 +22,20 @@ report() {
 @test "new reachability, changed defaults and stages, and removals are advisory" {
   run report
   [ "$status" -eq 0 ]
-  [[ "$output" == *'added: absent -> Stable on'* ]]
-  [[ "$output" == *'switch: Stable off -> Stable on'* ]]
-  [[ "$output" == *'preview: UnderDevelopment off -> Experimental off'* ]]
-  [[ "$output" == *'gone: Stable on -> absent'* ]]
-  [[ "$output" == *'added: reachable upstream, with no verdict'* ]]
-  [[ "$output" == *"Parity review pending for $new"* ]]
+  [[ "$output" == *'added: absent -> Stable on'* ]] || false
+  [[ "$output" == *'switch: Stable off -> Stable on'* ]] || false
+  [[ "$output" == *'preview: UnderDevelopment off -> Experimental off'* ]] || false
+  [[ "$output" == *'gone: Stable on -> absent'* ]] || false
+  [[ "$output" == *'added: reachable upstream, with no verdict'* ]] || false
+  [[ "$output" == *"Parity review pending for $new"* ]] || false
 }
 
 @test "an unreadable upstream input surfaces an incomplete advisory report" {
   rm "$after"
   run report
   [ "$status" -eq 0 ]
-  [[ "$output" == *'Incomplete parity report'* ]]
-  [[ "$output" == *"$new"* ]]
+  [[ "$output" == *'Incomplete parity report'* ]] || false
+  [[ "$output" == *"$new"* ]] || false
 }
 
 @test "a bump with identical flags and an exact review has no pending warning" {
@@ -44,14 +44,14 @@ report() {
   printf 'Reviewed-upstream: %s\nCompared-with: %s\n' "$new" "$old" > "$review"
   run report
   [ "$status" -eq 0 ]
-  [[ "$output" == *'No reachable registry changes.'* ]]
-  [[ "$output" == *"Parity review recorded for $new"* ]]
-  [[ "$output" != *'::warning::'* ]]
+  [[ "$output" == *'No reachable registry changes.'* ]] || false
+  [[ "$output" == *"Parity review recorded for $new"* ]] || false
+  [[ "$output" != *'::warning::'* ]] || false
 }
 
 @test "a review for the new pin with the wrong comparison baseline remains pending" {
   printf 'Reviewed-upstream: %s\nCompared-with: %s\n' "$new" "$new" > "$review"
   run report
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Parity review pending for $new"* ]]
+  [[ "$output" == *"Parity review pending for $new"* ]] || false
 }
