@@ -335,6 +335,64 @@
   "schema": 2,
   "type_evidence": [
     {
+      "id": "clipboard-pasteboard-items-iter",
+      "kind": "-",
+      "note": "first_image borrows the NSArray of pasteboard items returned by NSPasteboard::pasteboardItems. The borrowed iterator's next passes its collection to FastEnumeratorHelper::next_from, which sends countByEnumeratingWithState:objects:count: to that NSArray.",
+      "path": "<objc2_foundation::iter::Iter<objc2_foundation::generated::__NSArray::NSArray<objc2_app_kit::generated::__NSPasteboardItem::NSPasteboardItem>> as core::iter::traits::iterator::Iterator>::next",
+      "position": "generic",
+      "rust_type": "objc2_foundation::generated::__NSArray::NSArray",
+      "selectors": [
+        "countByEnumeratingWithState:objects:count:"
+      ],
+      "sources": [
+        {
+          "cite": "tree:codex-rs/tui/src/clipboard_paste/macos.rs",
+          "sha256": "22ecb4cd1d032a0568f18f1d25298f5a5c244c918e8548699b0e9a4f31855170"
+        },
+        {
+          "cite": "crate:objc2-app-kit-0.3.2/src/generated/NSPasteboard.rs",
+          "sha256": "b08f0b44f6942ce8bd335b7aa2fd69b67e114fe4b04e20da6bbb02dcb99d3f51"
+        },
+        {
+          "cite": "crate:objc2-foundation-0.3.2/src/array.rs",
+          "sha256": "b27c3e1bcb83f79b094aa2f1214e70e91800062032b8561214046fd713b4f7d5"
+        },
+        {
+          "cite": "crate:objc2-foundation-0.3.2/src/iter.rs",
+          "sha256": "7689c106bab898a040f8859c0e0f0fe3bae5b484ba087fc8309ce51a37673b40"
+        }
+      ]
+    },
+    {
+      "id": "clipboard-pasteboard-types-iter",
+      "kind": "-",
+      "note": "first_image consumes the retained NSArray of type strings returned by NSPasteboardItem::types. The owning iterator's next passes its collection to FastEnumeratorHelper::next_from, which sends countByEnumeratingWithState:objects:count: to that NSArray.",
+      "path": "<objc2_foundation::iter::IntoIter<objc2_foundation::generated::__NSArray::NSArray<objc2_foundation::generated::__NSString::NSString>> as core::iter::traits::iterator::Iterator>::next",
+      "position": "generic",
+      "rust_type": "objc2_foundation::generated::__NSArray::NSArray",
+      "selectors": [
+        "countByEnumeratingWithState:objects:count:"
+      ],
+      "sources": [
+        {
+          "cite": "tree:codex-rs/tui/src/clipboard_paste/macos.rs",
+          "sha256": "22ecb4cd1d032a0568f18f1d25298f5a5c244c918e8548699b0e9a4f31855170"
+        },
+        {
+          "cite": "crate:objc2-app-kit-0.3.2/src/generated/NSPasteboardItem.rs",
+          "sha256": "449c6564a37b8264e0d23d906ab127623f285d261c7cb0470373205c64c41e8e"
+        },
+        {
+          "cite": "crate:objc2-foundation-0.3.2/src/array.rs",
+          "sha256": "b27c3e1bcb83f79b094aa2f1214e70e91800062032b8561214046fd713b4f7d5"
+        },
+        {
+          "cite": "crate:objc2-foundation-0.3.2/src/iter.rs",
+          "sha256": "7689c106bab898a040f8859c0e0f0fe3bae5b484ba087fc8309ce51a37673b40"
+        }
+      ]
+    },
+    {
       "id": "nsstring-debug",
       "kind": "-",
       "note": "core's impl Debug for &T forwards to objc2-foundation-0.3.2 src/string.rs:222-228 (sha256:a296817db800fa77c8bacd9775f61f2e87dc957089225a98c366491643dd4dbb), nsstring_to_str(self) -> objc2-0.6.3 src/runtime/__nsstring.rs:27,82 (sha256:9e4c567499e53a4e00c1ca93973ed13df1d35745828f535a2980d17b33f708b6) sends both to self",

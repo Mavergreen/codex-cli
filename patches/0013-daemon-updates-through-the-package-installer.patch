@@ -85,7 +85,7 @@ index ef09b6d..25b60ae 100644
 +            })
 +        })
 +        .unwrap_or_else(|| version.clone());
-     let name = if stable && mode == InstallMode::Missing {
+     let mut name = if stable && mode == InstallMode::Missing {
 -        format!("{version}-{target}")
 +        format!("{release_id}-{target}")
      } else {
