@@ -7,7 +7,7 @@
 #   needs-work  needs work before it works on 10.9 (reason required)
 #   deferred    not now (reason required)
 # A verdict changes nothing in the build. A feature this product switches off is its own patch,
-# named in that feature's reason. The upstream-parity workflow reports reachable features
+# named in that feature's reason. The upstream parity job reports reachable features
 # without a verdict and entries for features upstream has removed. A line may wait for a feature
 # upstream has but does not yet make reachable.
 

@@ -277,7 +277,7 @@ a Codex bump updates it here along with the DIGEST in `components/codex/version`
   carry one. It is `deferred` in the feature ledger.
 - **Upstream parity is reviewed per bump.** `components/codex/features` records verdicts for
   features upstream turns on by default or offers in `/experimental`: `works`, `needs-work` or
-  `deferred`, the last two with a reason. The advisory `upstream-parity.yml` reports registry
+  `deferred`, the last two with a reason. The advisory job in `builds.yml` reports registry
   changes and missing verdicts on bump PRs and main. Decisions can follow in
   `components/codex/parity-review.md`. The report runs independently of automerge and release.
 - **No `codex app`.** `codex app` downloads and opens OpenAI's desktop app, which is not a Codex CLI

@@ -35,6 +35,80 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # This job reports findings without participating in required checks or publication.
+  parity-report:
+    name: advisory upstream parity
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    continue-on-error: true
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Report changes to upstream parity
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          PROPOSED: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -eu
+          work=$(mktemp -d "${TMPDIR:-/tmp}/codex-parity-report.XXXXXX")
+          trap 'rm -rf "$work"' EXIT
+          incomplete() {
+            printf '::warning::Incomplete parity report: %s\n' "$1"
+            printf '### Upstream Codex parity\n\nIncomplete report: %s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          }
+          git show "$BASE:components/codex/version" > "$work/prior-pin" ||
+            incomplete "previous product revision $BASE is unavailable"
+          if ! git cat-file -e "$PROPOSED^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin "$PROPOSED" || incomplete "proposed product revision $PROPOSED is unavailable"
+          fi
+          for part in version features parity-review.md; do
+            git show "$PROPOSED:components/codex/$part" > "$work/$part" ||
+              incomplete "proposed product revision $PROPOSED lacks components/codex/$part"
+          done
+          old=$(sh build/codex-pin.sh revision "$work/prior-pin") || incomplete 'invalid previous pin'
+          new=$(sh build/codex-pin.sh revision "$work/version") || incomplete 'invalid proposed pin'
+          [ "$old" != "$new" ] || exit 0
+          tag=$(sh build/codex-pin.sh tag "$work/version")
+          review="$work/parity-review.md"
+          fetch_registry() {
+            curl -fsSL --retry 2 --connect-timeout 10 --max-time 30 \
+              "https://raw.githubusercontent.com/openai/codex/$1/codex-rs/features/src/lib.rs" -o "$2"
+          }
+          fetch_registry "$old" "$work/before" || incomplete "could not fetch registry $old"
+          fetch_registry "$new" "$work/after" || incomplete "could not fetch registry $new"
+          {
+            printf '[Upstream release notes for %s](https://github.com/openai/codex/releases/tag/%s)\n\n' "$tag" "$tag"
+            sh build/report-upstream-parity.sh "$old" "$work/before" "$new" "$work/after" "$work/features" "$review"
+          } > "$work/report"
+
+          # A second bump can land before the first is reviewed. Show both the immediate
+          # delta and any outstanding changes since the last review or the initial audit.
+          reviewed=
+          if [ -f "$review" ]; then
+            reviewed=$(sed -n 's/^Reviewed-upstream: \([0-9a-f]\{40\}\)$/\1/p' "$review" | head -n 1)
+          fi
+          if [ -f "$review" ] && [ "$reviewed" != "$new" ]; then
+            if [ -z "$reviewed" ]; then
+              reviewed=$(sed -n 's/^Audit-baseline: \([0-9a-f]\{40\}\)$/\1/p' "$review" | head -n 1)
+            fi
+            if [ -n "$reviewed" ] && [ "$reviewed" != "$old" ] && [ "$reviewed" != "$new" ]; then
+              printf '\n### Changes since the last reviewed pin or audit baseline\n\n' >> "$work/report"
+              if fetch_registry "$reviewed" "$work/reviewed"; then
+                sh build/report-upstream-parity.sh "$reviewed" "$work/reviewed" "$new" "$work/after" "$work/features" "$review" >> "$work/report"
+              else
+                printf '::warning::Could not fetch outstanding parity baseline %s.\n' "$reviewed" >> "$work/report"
+              fi
+            fi
+          fi
+          cat "$work/report"
+          sed 's/^::warning::/**Warning:** /' "$work/report" >> "$GITHUB_STEP_SUMMARY"
+
   # Not "build": release.yml's build job reports that check, and both must be required separately.
   codex-build:
     runs-on: ubuntu-latest
