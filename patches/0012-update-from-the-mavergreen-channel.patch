@@ -459,7 +459,7 @@ index c3abb00..b04ee06 100644
 +#[cfg(test)]
  mod npm_registry;
  pub(crate) mod onboarding;
- mod oss_selection;
+ mod open_in_codex;
 diff --git a/codex-rs/tui/src/update_action.rs b/codex-rs/tui/src/update_action.rs
 index 7b3433e..acd4059 100644
 --- a/codex-rs/tui/src/update_action.rs
