@@ -163,6 +163,7 @@ jobs:
       # CMake registers the guard tests only when it finds the built binaries, so a build that is not
       # where CMake looks would otherwise pass with no guard at all.
       - name: Configure, build, then run the compat guard tests
+        id: compat_guard
         run: |
           set -eu
           shipyard-cmake --preset x86_64 -DCODEX_CROSS_ONLY_MANIFEST=ON
@@ -283,6 +284,17 @@ jobs:
             ${{ env.CODEX_OBJC }}/identity
             ${{ env.CODEX_OBJC }}/evidence/
             ${{ env.CODEX_OBJC }}/reports/
+          if-no-files-found: warn
+
+      # diagnostics: keep the exact CLI and DWARF together so failed receiver evidence can be resolved again.
+      - uses: actions/upload-artifact@v7
+        if: failure() && steps.compat_guard.outcome == 'failure'
+        with:
+          name: codex-build-cli-debug
+          path: |
+            ${{ env.MAVERICKS_BUILD_ROOT }}/codex-cross/codex
+            ${{ env.CODEX_OBJC }}/dsym/codex.dSYM/Contents/Resources/DWARF/codex
+          retention-days: 3
           if-no-files-found: warn
 
       # diagnostics, never part of the payload: on a failure, the code-mode host, so where its sends
