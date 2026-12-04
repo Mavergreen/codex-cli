@@ -5,7 +5,7 @@ pinned in `components/codex/version`. Each patch also applies on its own to that
 --check` runs on all of them before any is applied. A new patch is added only for an
 incompatibility measured on Mac OS X 10.9, or to make Codex update from this product's own builds
 rather than OpenAI's. Patches 0004 to 0007 are Wowfunhappy's; `PROVENANCE.md` says where each came
-from. 0008, 0009 and 0011 to 0016 are this product's own. 0001, 0002, 0003 and 0010 are removed,
+from. 0008, 0009 and 0011 to 0017 are this product's own. 0001, 0002, 0003 and 0010 are removed,
 and their numbers are not reused: "Removed patches"
 at the end says what each did and why it went.
 
@@ -302,3 +302,25 @@ at the end says what each did and why it went.
 - **Evidence/limit:** `diagnostics/mio-compat` contains locked minimal probes and reproduction.
   New full Codex build/daemon/update acceptance remains required before release; the old
   verified candidate does not gain this change by metadata or repackaging.
+
+
+## 0017-doctor-mavericks-endpoint.patch
+
+- **What:** On Mavericks, Codex Doctor checks for loaded kernel extensions from Sophos,
+  Symantec and SentinelOne, and a running Avecto Defendpoint daemon. It reports any
+  matching components and which probes were unavailable.
+- **Why:** Mavericks lacks `systemextensionsctl`. An [archived Sophos report](https://community.sophos.com/free-tools/f/discussions/7021/sophos-related-kernel-panic)
+  records `com.sophos.kext.sav` loaded on Darwin 13.3.0. Broadcom's
+  [AutoProtect article](https://knowledge.broadcom.com/external/article/162631)
+  identifies `com.symantec.kext.SymAPComm`, also loaded in a
+  [Darwin 13.4.0 report](https://forums.macrumors.com/threads/mid-2010-15-macbook-pro-suddenly-restarts.1898387/).
+  SentinelOne's [technical brief](https://info.lookout.com/rs/051-ESQ-475/images/SEN0202_DataSheet_EPP_WEB.pdf)
+  lists 10.9 and its [legacy agent guide](https://www.docdroid.net/file/download/ObxjlFJ/s1-iguazu-userguide-pdf.pdf#page=39)
+  identifies `com.sentinelone.sentinel-kext`.
+  The [Avecto datasheet](https://www.4itsec.com/wp-content/uploads/2015/12/Avecto-Application-Control.pdf#page=2)
+  lists Mavericks. [Deployment records](https://community.jamf.com/general-discussions-2/avecto-defendpoint-on-mac-15436)
+  identify `com.avecto.pgdaemon`, its `PrivilegeGuardDaemon.app` bundle and its rename to
+  `defendpointd.app` in 5.2. The [BeyondTrust 5.6 guide](https://www.beyondtrust.com/docs/archive/privilege-management/windows-and-mac/5-6/pm-mac-epo-admin-guide-5-6.pdf#page=36)
+  identifies the renamed daemon. Doctor uses process paths to detect a running daemon.
+- **Coverage:** This checks the named components for presence. Doctor cannot infer product
+  settings or exclusions from this evidence. The modern system extension check stays in place.

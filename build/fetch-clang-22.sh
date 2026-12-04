@@ -1,12 +1,9 @@
 #!/bin/sh
-# platform: macOS-only -- pkgutil expands the pkg
+# platform: macOS-only -- compiler selection uses shipyard's shared fetcher.
 #   usage: fetch-clang-22.sh clang22|clang22-cross|libcxx22
-#          prints the prefix of that product from the Mavergreen/clang-22 release pinned in
-#          components/clang-22/version. clang22 runs on x86_64 macOS from 10.9.5, clang22-cross on
-#          Apple Silicon; both target 10.9. libcxx22 is the release's libc++ runtime for 10.9. The pkg
-#          is verified against its release's SHA256SUMS, then extracted under the build root -- never
-#          installed, so no root is needed and the build uses exactly the pinned product.
-#          CLANG22_RELEASES_URL overrides the release download base (tests).
+#          The compiler prefix includes the SDK wiring. Codex also needs the pinned libcxx22
+#          pkg for the native protoc runtime, which the shared compiler fetcher does not supply.
+#          CLANG22_RELEASES_URL overrides the libcxx22 download base (tests).
 set -eu
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MAVERICKS_BUILD_DIR=$HERE
@@ -16,8 +13,8 @@ export MAVERICKS_BUILD_DIR
 [ "$#" -eq 1 ] || { echo "usage: fetch-clang-22.sh clang22|clang22-cross|libcxx22" >&2; exit 2; }
 short=$1
 case "$short" in
-  clang22) stem=mavericks-clang-22-native; probe=bin/clang++ ;;
-  clang22-cross) stem=mavericks-clang-22-cross; probe=bin/clang++ ;;
+  clang22) CLANG22_HOST=mac109 exec sh "$SHIPYARD_SCRIPTS/fetch_clang22.sh" "$MAVERICKS_ROOT/components/clang-22" ;;
+  clang22-cross) CLANG22_HOST=mac exec sh "$SHIPYARD_SCRIPTS/fetch_clang22.sh" "$MAVERICKS_ROOT/components/clang-22" ;;
   libcxx22) stem=libcxx22; probe=lib/libc++.1.dylib ;;
   *) echo "fetch-clang-22: no Mavergreen/clang-22 product '$short'" >&2; exit 2 ;;
 esac

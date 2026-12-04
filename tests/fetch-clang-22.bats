@@ -29,18 +29,21 @@ fake_release() {
   (cd "$release" && shasum -a 256 "$stem-$version.pkg" >> SHA256SUMS)
 }
 
-@test "prints the extracted clang22 prefix" {
-  fake_release clang22 mavericks-clang-22-native bin/clang bin/clang++
-  out=$(sh "$PRODUCT_ROOT/build/fetch-clang-22.sh" clang22 2>/dev/null)
-  [ "$out" = "$build_root/toolchain/clang22-$version/root/usr/local/mavergreen/clang22" ]
-  [ -x "$out/bin/clang++" ]
-}
-
-@test "prints the extracted clang22-cross prefix" {
-  fake_release clang22-cross mavericks-clang-22-cross bin/clang bin/clang++
-  out=$(sh "$PRODUCT_ROOT/build/fetch-clang-22.sh" clang22-cross 2>/dev/null)
-  [ "$out" = "$build_root/toolchain/clang22-cross-$version/root/usr/local/mavergreen/clang22-cross" ]
-  [ -x "$out/bin/clang++" ]
+@test "delegates compiler selection to shipyard with the correct pin and host" {
+  mkdir -p "$BATS_TEST_TMPDIR/shipyard"
+  cp "$SHIPYARD_SCRIPTS/lib.sh" "$BATS_TEST_TMPDIR/shipyard/lib.sh"
+  ln -s "$SHIPYARD_SCRIPTS/lib" "$BATS_TEST_TMPDIR/shipyard/lib"
+  cat > "$BATS_TEST_TMPDIR/shipyard/fetch_clang22.sh" <<'SH'
+#!/bin/sh
+printf '%s %s\n' "$CLANG22_HOST" "$1"
+SH
+  export SHIPYARD_SCRIPTS="$BATS_TEST_TMPDIR/shipyard"
+  run sh "$PRODUCT_ROOT/build/fetch-clang-22.sh" clang22
+  [ "$status" -eq 0 ]
+  [ "$output" = "mac109 $PRODUCT_ROOT/components/clang-22" ]
+  run sh "$PRODUCT_ROOT/build/fetch-clang-22.sh" clang22-cross
+  [ "$status" -eq 0 ]
+  [ "$output" = "mac $PRODUCT_ROOT/components/clang-22" ]
 }
 
 @test "prints the extracted libcxx22 prefix" {
