@@ -315,6 +315,10 @@ a Codex bump updates it here along with the DIGEST in `components/codex/version`
 
 - self-upstream-date
 
+## Trust
+
+- trust: deviates: rustls WebSocket and OTLP paths skip the keychain (QUEUE NEW)
+
 ## Conformance deviations
 
 - builds-channel: Codex builds are signed and published to this repo's codex-builds release by build/channel-publish.sh from .github/workflows/builds.yml, not by shipyard, until shipyard has machinery for a builds channel
