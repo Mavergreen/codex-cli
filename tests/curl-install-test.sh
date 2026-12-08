@@ -76,6 +76,7 @@ release_all() {
   rm -rf "$REL"
   pub rg rg-15.2.0-mavericks.8.pkg rg.xml build-info-native.txt
   pub ed25519 ed25519-20221003-mavericks.7.pkg
+  pub computer-use-macosx computer-use-macosx-20261202.1.pkg computer-use-macosx.xml computer-use-macosx-20261202.1-macos-x86_64.tar.gz
   pub codex-cli codex-cli-0.164.0-mavericks.1.pkg codex-cli.xml install.sh
 }
 installed() {
@@ -97,11 +98,12 @@ tmp_left() { ls -A "$H/tmp"; }
 ALL="sudo -v
 install rg-15.2.0-mavericks.8.pkg payload rg-15.2.0-mavericks.8.pkg
 install ed25519-20221003-mavericks.7.pkg payload ed25519-20221003-mavericks.7.pkg
+install computer-use-macosx-20261202.1.pkg payload computer-use-macosx-20261202.1.pkg
 install codex-cli-0.164.0-mavericks.1.pkg payload codex-cli-0.164.0-mavericks.1.pkg"
 
 fresh; run
 h_assert_eq 0 "$rc" "a fresh install succeeds: $out"
-h_assert_eq "$ALL" "$log" "installs all three, in order, after one sudo -v"
+h_assert_eq "$ALL" "$log" "installs all four, in order, after one sudo -v"
 h_assert_eq "$DONE" "$last" "ends saying to open a new Terminal window, then run codex"
 h_assert_eq "" "$(tmp_left)" "the temp dir is removed after success"
 
@@ -109,16 +111,16 @@ fresh; H_NOPASSWD=1; export H_NOPASSWD; run; unset H_NOPASSWD
 h_assert_eq 0 "$rc" "an administrator whose sudo needs no password installs without a tty: $out"
 h_assert_eq "sudo -n true
 ${ALL#sudo -v
-}" "$log" "passwordless sudo installs all three without sudo -v, which wants a tty even then"
+}" "$log" "passwordless sudo installs all four without sudo -v, which wants a tty even then"
 
-fresh; installed rg 15.2.0-mavericks.8; installed codex-cli 0.163.0-mavericks.2; run
+fresh; installed rg 15.2.0-mavericks.8; installed computer-use-macosx 20261202.1; installed codex-cli 0.163.0-mavericks.2; run
 h_assert_eq 0 "$rc" "an update succeeds: $out"
 h_assert_eq "sudo -v
 install ed25519-20221003-mavericks.7.pkg payload ed25519-20221003-mavericks.7.pkg
 install codex-cli-0.164.0-mavericks.1.pkg payload codex-cli-0.164.0-mavericks.1.pkg" "$log" "skips the product whose manifest records the release's version"
 h_assert_contains "$out" "rg 15.2.0-mavericks.8 is already installed" "names the product it skips"
 
-fresh; installed rg 15.2.0-mavericks.8; installed ed25519 20221003-mavericks.7; installed codex-cli 0.164.0-mavericks.1; run
+fresh; installed rg 15.2.0-mavericks.8; installed ed25519 20221003-mavericks.7; installed computer-use-macosx 20261202.1; installed codex-cli 0.164.0-mavericks.1; run
 h_assert_eq 0 "$rc" "an up-to-date system succeeds: $out"
 h_assert_eq "" "$log" "nothing to install asks for no password"
 h_assert_eq "$DONE" "$last" "an up-to-date run still ends saying what to do next"
@@ -198,7 +200,7 @@ h_assert_eq "" "$(tmp_left)" "the temp dir is removed after a fetch failure"
 fresh
 rc=0; out="$(cat "$I" | sh 2>&1)" || rc=$?; log="$(cat "$H/run.log")"; last="$(printf '%s\n' "$out" | tail -n 1)"
 h_assert_eq 0 "$rc" "works when piped into sh: $out"
-h_assert_eq "$ALL" "$log" "piped into sh, installs all three in order"
+h_assert_eq "$ALL" "$log" "piped into sh, installs all four in order"
 h_assert_eq "$DONE" "$last" "piped into sh, ends saying what to do next"
 
 _rq="$(sed 's/ .*//' "$H_REPO/tree/share/codex-cli/requires" | tr '\n' ' ')codex-cli"

@@ -268,12 +268,12 @@ jobs:
         with:
           name: codex-cli
           path: dist
-      - name: Fetch the pinned rg and ed25519 packages codex-cli requires
+      - name: Fetch the pinned rg, ed25519 and computer-use-macosx packages codex-cli requires
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          for p in rg ed25519; do sh build/fetch-required-pkg.sh "$p" deps; done
+          for p in rg ed25519 computer-use-macosx; do sh build/fetch-required-pkg.sh "$p" deps; done
       - uses: Mavergreen/mavericks-vm@v1
         with:
           image-key: ${{ secrets.MAVERICKS_VM_KEY }}
@@ -285,7 +285,7 @@ jobs:
             sudo -n true || { echo "the guest's user cannot sudo without a password, and installer needs root"; exit 1; }
             set -- dist/codex-cli-*.pkg
             [ "$#" -eq 1 ] && [ -f "$1" ] || { echo "expected one codex-cli .pkg in the artifact, found: $*"; exit 1; }
-            for p in deps/rg/*.pkg deps/ed25519/*.pkg "$1"; do sudo /usr/sbin/installer -pkg "$p" -target /; done
+            for p in deps/rg/*.pkg deps/ed25519/*.pkg deps/computer-use-macosx/*.pkg "$1"; do sudo /usr/sbin/installer -pkg "$p" -target /; done
             pkgutil --pkg-info Wowfunhappy.AquaTransport >/dev/null 2>&1 || { echo "the guest image has no Wowfunhappy.AquaTransport package, which the launcher requires; the Mavericks VM image must carry it"; exit 1; }
             aq="$(pkgutil --pkg-info Wowfunhappy.AquaTransport | sed -n 's/^version: *//p')"
             aqmin="$(tr -d '[:space:]' < components/aquatransport/min-version)"
@@ -305,6 +305,9 @@ jobs:
             "$std/current/bin/codex-code-mode-host" --help >/dev/null
             [ ! -e /usr/local/mavergreen/bin/codex-code-mode-host ] || { echo "the host must not be exported"; exit 1; }
             "$codex" sandbox -- /usr/bin/true
+            cu=/usr/local/mavergreen/computer-use-macosx/bin/computer-use-macosx
+            "$codex" mcp list > mcp.txt
+            awk -v cu="$cu" '$1 == "computer-use-macosx" && $2 == cu && / enabled /' mcp.txt | grep -q . || { echo "codex mcp list does not show computer-use-macosx enabled at $cu:"; cat mcp.txt; exit 1; }
 
   scan:
     needs: [build]

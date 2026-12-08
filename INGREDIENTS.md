@@ -21,15 +21,16 @@ alone, so it is its own upstream, versioned by `UPSTREAM_VERSION` (the pkg's own
 `components/codex/min-pkg` is the oldest pkg (`YYYYMMDD.N`) the current source needs, or empty; each
 build records it in its channel metadata (see "A build that needs a newer pkg").
 
-`rg` and `ed25519` are required at install and run time
+`rg`, `ed25519` and `computer-use-macosx` are required at install and run time
 (`tree/share/codex-cli/requires`, checked by the pkg's preinstall and by the launcher). The pkg does
-not ship them, and the standalone archive bundles them (see "Standalone archive"). Each build's
+not ship them, and the standalone archive bundles them (see "Standalone archive"). The launcher
+hands Codex the computer-use-macosx MCP server (see "Computer use"). Each build's
 `codex-path/rg` is a two-line script that runs the rg Codex is handed in `CODEX_MAVERGREEN_RG` (the
 archive's own), else the `rg` package's `/usr/local/mavergreen/rg/bin/rg`. The installer checks
 each build's signature with the archive's `ed25519-verify`, else the `ed25519` product's beside its
 tree. What CI tests against is
 pinned all the same: the 10.9 smokes install, and `builds.yml` signs with, the releases named in
-`components/rg/version` and `components/ed25519/version`, which `build/fetch-required-pkg.sh` fetches
+`components/rg/version`, `components/ed25519/version` and `components/computer-use-macosx/version`, which `build/fetch-required-pkg.sh` fetches
 and checks against that release's `SHA256SUMS` and Renovate's `github-releases` moves. The pins say
 what was tested, not what a user needs: `requires` asks for the packages, at any version.
 
@@ -129,9 +130,9 @@ hand-written. `VERSION` is the pkg's own `YYYYMMDD.N`. The tree is:
 | Path under `/usr/local/mavergreen/codex-cli` | What |
 | --- | --- |
 | `bin/codex` | the launcher, a shell script, and the only file exported to `/usr/local/mavergreen/bin` |
-| `libexec/codex-cli/lib.sh`, `link.sh` | the launcher's modules |
+| `libexec/codex-cli/lib.sh`, `link.sh`, `mcp.sh` | the launcher's modules |
 | `libexec/codex-cli/install.sh` | the installer, derived from upstream's `install.sh` (see `PROVENANCE.md`) |
-| `share/codex-cli/requires` | `rg` and `ed25519`, which the preinstall and the launcher require |
+| `share/codex-cli/requires` | `rg`, `ed25519` and `computer-use-macosx`, which the preinstall and the launcher require |
 | `share/codex-cli/version` | the release's `YYYYMMDD.N`, which the installer reads where there is no `mavergreen.plist` |
 | `share/codex-cli/ed25519_key.pub` | the family EdDSA public key, against which the installer checks each build's signature |
 | `share/doc/codex-cli/` | the repo's `README.md`, copied at package time as mavergreen-gh does, and the `LICENSE` and `NOTICE` of Codex, which the installer is derived from |
@@ -146,7 +147,8 @@ registry and the pkg's version.
 
 **The launcher.** `/usr/local/mavergreen/bin/codex` resolves its own symlinks, sources its modules,
 checks `requires`, and then runs the user's Codex: `${CODEX_HOME:-~/.codex}/packages/standalone/current/bin/codex`,
-with the arguments unchanged, when that is a complete Mavergreen build (its `codex-package.json`
+with the arguments unchanged but for the computer-use-macosx server it puts in front of them (see
+"Computer use"), when that is a complete Mavergreen build (its `codex-package.json`
 names a `mavergreenBuild`). On the first run there is none, so it says `installing Codex (first
 run; this downloads Codex and can take a minute)`, runs the installer non-interactively, and then
 runs what it installed; if the installer fails, it says why and exits 1. It seeds the newest build
@@ -444,6 +446,31 @@ Open shipyard dependency: a pkg built on a modern Mac that tags files with
 `com.apple.provenance` (macOS 27) carries `._` entries and is not releasable until shipyard fixes
 it. The cross pkg was therefore packaged on 10.9. CI-built pkgs are likely fine, but that is
 unmeasured, and measuring it is shipyard's.
+
+## Computer use
+
+Installing codex-cli gives Codex the computer-use-macosx MCP server, as installing claude-code gives
+Claude Code. The launcher (`libexec/codex-cli/mcp.sh`) puts
+`-c mcp_servers.computer-use-macosx.command="<server>"` in front of Codex's arguments on every run,
+as claude-code's launcher passes `--mcp-config`. The server is the archive's bundled copy, or else the
+installed product's `bin/computer-use-macosx`, and is passed only while it is executable. Nothing is
+written to the user's config, so uninstalling leaves no entry behind. The maintainer chose this over
+Pi's way, which writes the entry into the user's `mcp.json` once (2026-12-08).
+
+- A user entry under that name that sets its own `command` or `url`, in
+  `${CODEX_HOME:-~/.codex}/config.toml`, wins: the launcher passes nothing. Any TOML spelling counts:
+  a `[mcp_servers.computer-use-macosx]` table, dotted keys, or an inline table.
+- `enabled = false` in that entry turns the server off; Codex merges the launcher's `command` into it.
+- Only the user's `config.toml` is read: a profile or project `.codex/config.toml` that sets the
+  server's command is overridden, since `-c` outranks every file.
+- Revisit when Codex reads its packaged-defaults layer (`packaged_defaults_path`, below the system
+  config in precedence) from a file a package can name, which would let a user's entry win field by
+  field with no reading of their config.
+
+The server's guard against typing into the terminal hosting Codex finds that terminal only from
+`__CFBundleIdentifier` or `TERM_PROGRAM`. Codex starts MCP servers with an allowlisted environment
+(`HOME`, `PATH`, `TERM` and a few more), so under Codex the guard never finds the terminal.
+computer-use-macosx is moving its detection to the process ancestry.
 
 ## Standalone archive
 

@@ -19,19 +19,20 @@ ln -s "$T/bin/codex" "$MG/bin/codex"
 ln -s "$MG/bin/codex" "$H/links/codex"
 
 h_assert_eq "rg https://github.com/Mavergreen/rg/releases/latest
-ed25519 https://github.com/Mavergreen/ed25519/releases/latest" "$(cat "$T/share/codex-cli/requires")" "requires manifest"
+ed25519 https://github.com/Mavergreen/ed25519/releases/latest
+computer-use-macosx https://github.com/Mavergreen/computer-use-macosx/releases/latest" "$(cat "$T/share/codex-cli/requires")" "requires manifest"
 h_assert_eq "$(cat "$H_REPO/updater/ed25519_key.pub")" "$(cat "$T/share/codex-cli/ed25519_key.pub")" "the package carries the updater's public key"
 
 run_codex() { rc=0; err="$("$H/links/codex" 2>&1 >/dev/null)" || rc=$?; }
 
-for s in rg ed25519; do mkdir -p "$MG/$s"; : > "$MG/$s/mavergreen.plist"; done
+for s in rg ed25519 computer-use-macosx; do mkdir -p "$MG/$s"; : > "$MG/$s/mavergreen.plist"; done
 # everything present: the launcher gets past the check (it then fails to seed, which is not our concern here)
 CODEX_BUILDS_URL="file:///nonexistent"
 export CODEX_BUILDS_URL
 run_codex
 case "$err" in *"is not installed"*) h_assert_eq "" "$err" "all present has no requires complaint" ;; esac
 
-for s in rg:rg ed25519:ed25519; do
+for s in rg:rg ed25519:ed25519 computer-use-macosx:computer-use-macosx; do
   short="${s%%:*}"; repo="${s#*:}"
   mv "$MG/$short/mavergreen.plist" "$MG/$short/gone"
   run_codex

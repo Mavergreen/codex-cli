@@ -55,6 +55,15 @@
       "depNameTemplate": "Mavergreen/ed25519",
       "datasourceTemplate": "github-releases",
       "versioningTemplate": "regex:^(?<major>\\d{8})-mavericks\\.(?<minor>\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "The computer-use-macosx package: the MCP server the standalone archive bundles and the 10.9 smokes install. A Mavergreen/computer-use-macosx release tag, bare, YYYYMMDD.N.",
+      "managerFilePatterns": ["/^components/computer-use-macosx/version$/"],
+      "matchStrings": ["^(?<currentValue>\\S+)\\s*$"],
+      "depNameTemplate": "Mavergreen/computer-use-macosx",
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "regex:^(?<major>\\d{8})\\.(?<minor>\\d+)$"
     }
   ]
 }

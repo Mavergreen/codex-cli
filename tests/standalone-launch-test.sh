@@ -3,7 +3,7 @@
 #   usage: sh tests/standalone-launch-test.sh
 #          The standalone archive's tree, unpacked anywhere with no /usr/local/mavergreen: the launcher
 #          seeds Codex with the ed25519-verify it carries, links ~/.local/bin/codex to itself, and hands
-#          Codex the installer and the rg beside it. `codex update`'s installer run finds the archive's
+#          Codex the installer, the rg and the computer-use-macosx MCP server beside it. `codex update`'s installer run finds the archive's
 #          tree from CODEX_MAVERGREEN_INSTALLER alone, and a build that needs a newer archive opens no
 #          updater.
 set -eu
@@ -27,7 +27,9 @@ CODEX_AQUATRANSPORT_VERSION=2026.10.20
 export CODEX_AQUATRANSPORT_VERSION
 h_fake_verify
 unset CODEX_ED25519_VERIFY
-mkdir -p "$X/ed25519/bin" "$X/rg/bin"
+mkdir -p "$X/ed25519/bin" "$X/rg/bin" "$X/computer-use-macosx/bin"
+printf '#!/bin/sh\n' > "$X/computer-use-macosx/bin/computer-use-macosx"
+chmod 0755 "$X/computer-use-macosx/bin/computer-use-macosx"
 cp "$H/bin/fake-verify" "$X/ed25519/bin/ed25519-verify"
 printf '#!/bin/sh\necho "bundled rg $*"\n' > "$X/rg/bin/rg"
 chmod 0755 "$X/rg/bin/rg"
@@ -38,13 +40,14 @@ run() { "$@" >"$H/out" 2>"$H/err" && rc=0 || rc=$?; }
 
 run "$D/bin/codex" --help
 h_assert_eq 0 "$rc" "first run exits 0 ($(cat "$H/err"))"
-h_assert_eq "fake codex $A --help" "$(cat "$H/out")" "first run execs the seeded build"
+CU="-c mcp_servers.computer-use-macosx.command=\"$X/computer-use-macosx/bin/computer-use-macosx\""
+h_assert_eq "fake codex $A $CU --help" "$(cat "$H/out")" "first run execs the seeded build, handing it the archive's computer-use-macosx"
 h_assert_present "$H/verify-calls" "the seed verified the channel with the archive's ed25519-verify"
 h_assert_eq "$D/bin/codex" "$(readlink "$LINK")" "~/.local/bin/codex links to the archive's launcher"
 
 run "$LINK" again
 h_assert_eq 0 "$rc" "the link runs ($(cat "$H/err"))"
-h_assert_eq "fake codex $A again" "$(cat "$H/out")" "the link execs the installed build"
+h_assert_eq "fake codex $A $CU again" "$(cat "$H/out")" "the link execs the installed build"
 
 R="$(cd -P "$S/current" && pwd)"
 mv "$R/bin/codex" "$R/bin/codex.real"

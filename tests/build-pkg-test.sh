@@ -31,7 +31,7 @@ chmod +x "$APP/Contents/MacOS/codex-cli-updater"
   -c "Add :SUFeedURL string $(sh "$PN" feed codex-cli)" -c 'Add :CFBundleExecutable string codex-cli-updater' \
   -c 'Add :CFBundlePackageType string APPL' "$APP/Contents/Info.plist" >/dev/null
 
-for s in rg ed25519; do
+for s in rg ed25519 computer-use-macosx; do
   mkdir -p "$H/bundles/$s/bin"
   # platform: a script, not a host Mach-O: a modern host's binaries fail the archive's 10.9 pin
   printf '#!/bin/sh\n' > "$H/bundles/$s/bin/$s"; chmod 755 "$H/bundles/$s/bin/$s"
@@ -55,6 +55,7 @@ tar -xzf "$H/d1/codex-cli-$V-macos-x86_64.tar.gz" -C "$H/sa1"
 SAT="$H/sa1/codex-cli-$V"
 h_assert_present "$SAT/libexec/codex-cli/bundled/rg/bin/rg" "the archive bundles rg"
 h_assert_present "$SAT/libexec/codex-cli/bundled/ed25519/bin/ed25519" "the archive bundles ed25519"
+h_assert_present "$SAT/libexec/codex-cli/bundled/computer-use-macosx/bin/computer-use-macosx" "the archive bundles computer-use-macosx"
 h_assert_absent "$SAT/libexec/codex-cli/bundled/rg/mavergreen.plist" "a bundle comes without its manifest"
 h_assert_absent "$SAT/libexec/mavergreen" "the archive has no uninstall hook"
 h_assert_eq "$V" "$(cat "$SAT/share/codex-cli/version")" "the archive says its version"

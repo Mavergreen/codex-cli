@@ -51,7 +51,7 @@ a_eq "" "$(awk -F'\t' '{ m = $2; o = substr(m, length(m)) + 0 }
 M=usr/local/mavergreen/codex-cli
 a_eq "" "$(grep -E '/(codex|codex-code-mode-host)$' "$T/bom" | grep -v "^$M/bin/codex\$" || true)" "no Codex binary is in the payload"
 a_eq "" "$(grep -E 'codex-code-mode-host|codex-resources|codex-voice-host|build-manifest|codex-path|/packages/' "$T/bom" || true)" "the payload has no Codex host, resources, voice runtime or build manifest"
-for f in bin/codex libexec/codex-cli/lib.sh libexec/codex-cli/link.sh libexec/codex-cli/install.sh libexec/mavergreen/pre-uninstall; do
+for f in bin/codex libexec/codex-cli/lib.sh libexec/codex-cli/link.sh libexec/codex-cli/mcp.sh libexec/codex-cli/install.sh libexec/mavergreen/pre-uninstall; do
   a_eq "100755" "$(awk -F'\t' -v p="$M/$f" '$1 == p { print $2 }' "$T/modes")" "$f is executable"
 done
 for f in share/codex-cli/requires share/codex-cli/aquatransport-min-version share/codex-cli/ed25519_key.pub share/codex-cli/version share/doc/codex-cli/LICENSE share/doc/codex-cli/NOTICE share/doc/codex-cli/README.md; do
@@ -65,6 +65,7 @@ usr/local/mavergreen/codex-cli/bin/codex
 usr/local/mavergreen/codex-cli/libexec/codex-cli/install.sh
 usr/local/mavergreen/codex-cli/libexec/codex-cli/lib.sh
 usr/local/mavergreen/codex-cli/libexec/codex-cli/link.sh
+usr/local/mavergreen/codex-cli/libexec/codex-cli/mcp.sh
 usr/local/mavergreen/codex-cli/libexec/mavergreen/pre-uninstall
 usr/local/mavergreen/codex-cli/mavergreen.plist
 usr/local/mavergreen/codex-cli/share/codex-cli/aquatransport-min-version
@@ -83,7 +84,7 @@ while read -r _s _u || [ -n "$_s" ]; do
   [ -n "$_s" ] || continue
   _want="$_want${_want:+ }$_s"
 done < "$REPO/tree/share/codex-cli/requires"
-a_eq "rg ed25519" "$_want" "the tree requires rg and ed25519"
+a_eq "rg ed25519 computer-use-macosx" "$_want" "the tree requires rg, ed25519 and computer-use-macosx"
 a_eq "$_want" "$(sed -n 's/.*needs \([^ ]*\) installed first.*/\1/p' "$pre" | tr '\n' ' ' | sed 's/ $//')" "the preinstall requires exactly the requires file's products, in its order"
 while read -r _s _u || [ -n "$_s" ]; do
   [ -n "$_s" ] || continue
@@ -108,7 +109,7 @@ install_into "$ROOT" >/dev/null 2>&1 || { echo "package-test: the pkg's install 
 P="$ROOT/usr/local/mavergreen/codex-cli"
 FARM="$ROOT/usr/local/mavergreen/bin"
 
-for f in bin/codex libexec/codex-cli/lib.sh libexec/codex-cli/link.sh libexec/codex-cli/install.sh \
+for f in bin/codex libexec/codex-cli/lib.sh libexec/codex-cli/link.sh libexec/codex-cli/mcp.sh libexec/codex-cli/install.sh \
          share/codex-cli/requires share/codex-cli/aquatransport-min-version share/codex-cli/ed25519_key.pub share/doc/codex-cli/LICENSE share/doc/codex-cli/NOTICE; do
   a_file_exists "$f is installed" "$P/$f"
   cmp "$P/$f" "$REPO/tree/$f" && _s=same || _s=differs

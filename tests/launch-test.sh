@@ -26,7 +26,7 @@ CODEX_AQUATRANSPORT_VERSION=2026.10.20
 export CODEX_AQUATRANSPORT_VERSION
 ln -s "$T/bin/codex" "$MG/bin/codex"
 ln -s "$MG/bin/codex" "$H/links/codex"
-for s in rg ed25519; do mkdir -p "$MG/$s"; : > "$MG/$s/mavergreen.plist"; done
+for s in rg ed25519 computer-use-macosx; do mkdir -p "$MG/$s"; : > "$MG/$s/mavergreen.plist"; done
 h_fake_verify
 # the launcher points the installer at its own tree: the tree's key, and a plist beside it
 h_fake_pkg 20261017.1

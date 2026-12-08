@@ -15,7 +15,7 @@ mkdir -p "$T" "$MG/bin" "$H/links"
 cp -R "$H_REPO/tree/." "$T/"
 ln -s "$T/bin/codex" "$MG/bin/codex"
 ln -s "$MG/bin/codex" "$H/links/codex"
-for s in rg ed25519; do mkdir -p "$MG/$s"; : > "$MG/$s/mavergreen.plist"; done
+for s in rg ed25519 computer-use-macosx; do mkdir -p "$MG/$s"; : > "$MG/$s/mavergreen.plist"; done
 # nothing is seeded: a launcher that gets past the check fails on the unreachable channel
 CODEX_BUILDS_URL="file:///nonexistent"
 export CODEX_BUILDS_URL

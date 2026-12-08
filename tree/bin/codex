@@ -13,7 +13,7 @@ while [ -L "$_cx_s" ]; do
   esac
 done
 _cx_x="$(CDPATH= cd -P "$(dirname "$_cx_s")" && pwd -P)/../libexec/codex-cli" || exit 1
-for _cx_m in lib link; do
+for _cx_m in lib link mcp; do
   . "$_cx_x/$_cx_m.sh" || exit 1
 done
 
@@ -36,6 +36,10 @@ cx_export_standalone
 if ! P="$(cx_runnable)"; then
   cx_seed || exit 1
   P="$(cx_runnable)" || cx_die "the installed Codex is not a Mavergreen build ($CX_ROOT/current)"
+fi
+
+if _cx_cu="$(cx_computer_use_server)"; then
+  set -- -c "mcp_servers.computer-use-macosx.command=$(cx_toml_string "$_cx_cu")" "$@"
 fi
 
 exec "$P" "$@"

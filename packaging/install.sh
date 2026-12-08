@@ -1,7 +1,7 @@
 #!/bin/sh
 # platform: macOS-only -- installs .pkg products with /usr/sbin/installer on Mac OS X 10.9
 #   usage: curl -fsSL https://github.com/Mavergreen/codex-cli/releases/latest/download/install.sh | sh
-#          Installs or updates rg, ed25519 and Codex CLI for Mavericks, in that order, each from its
+#          Installs or updates rg, ed25519, computer-use-macosx and Codex CLI for Mavericks, in that order, each from its
 #          repo's latest release. AquaTransport is not a Mavergreen product: it checks for it first,
 #          and without a new enough one says where to get it and installs nothing. MAVERGREEN_RELEASES
 #          overrides the base URL that holds <repo>/releases/latest/download/; MAVERGREEN_INSTALL_ROOT
@@ -44,7 +44,7 @@ main() {
   trap 'exit 143' TERM
 
   plan=""
-  for short in rg ed25519 codex-cli; do
+  for short in rg ed25519 computer-use-macosx codex-cli; do
     url="$base/$short/releases/latest/download"
     sums="$tmp/$short.SHA256SUMS"
     curl -fsSL --proto-redir =https -o "$sums" "$url/SHA256SUMS" || die "$short: could not fetch $url/SHA256SUMS"

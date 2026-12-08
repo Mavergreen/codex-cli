@@ -12,7 +12,7 @@ DEST=$2/$1
 PIN=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)/components/$NAME/version
 [ -f "$PIN" ] || { echo "fetch-required-pkg: no components/$NAME/version" >&2; exit 1; }
 TAG=$(tr -d '[:space:]' < "$PIN")
-printf '%s\n' "$TAG" | grep -Eqx '[0-9][0-9.]*-mavericks\.[0-9]+' ||
+printf '%s\n' "$TAG" | grep -Eqx '[0-9][0-9.]*-mavericks\.[0-9]+|[0-9]{8}\.[0-9]+' ||
   { echo "fetch-required-pkg: components/$NAME/version '$TAG' is not a Mavergreen release tag" >&2; exit 1; }
 
 gh release download "$TAG" -R "Mavergreen/$NAME" --pattern '*.pkg' --pattern SHA256SUMS --dir "$DEST" >&2
