@@ -496,5 +496,8 @@ A tree with `libexec/codex-cli/bundled` is the archive's, and in it:
 The installer names no install prefix. It finds its tree from its own path, or from
 `CODEX_MAVERGREEN_INSTALLER` when it is piped to `sh -s`. A build that needs a newer archive installs
 nothing and says where to download one: the archive has no updater.
-`packaging/install-standalone.sh`, published beside `install.sh`, is its no-sudo one-liner. It
-unpacks the latest archive under `~/.local/share/codex-cli` and links `~/.local/bin/codex`.
+`packaging/install.sh`, the README's one-liner, installs it by default, as the user with no sudo: it
+unpacks the latest archive under `~/.local/share/codex-cli` and links `~/.local/bin/codex`. With
+`--pkg` it installs the pkg and its requirements with sudo instead. With the pkg already installed, the default
+still installs the archive and notes that `--pkg` updates the pkg. A standalone user comes first;
+a Mavergreen user gets the requirements through the package manager (shipyard QUEUE 263).

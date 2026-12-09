@@ -10,6 +10,14 @@ Well, actually, it's just a script named `codex` that fetches and installs our l
 curl -fsSL https://github.com/Mavergreen/codex-cli/releases/latest/download/install.sh | sh
 ```
 
+That installs the standalone archive in your home directory, as you, with no `sudo`: it unpacks under `~/.local/share/codex-cli` and links `~/.local/bin/codex`. Run it again to update. With the pkg installed too, it still installs the archive, and says so.
+
+To install the `.pkg` products instead, system-wide with `sudo` and kept current by their updaters:
+
+```sh
+curl -fsSL https://github.com/Mavergreen/codex-cli/releases/latest/download/install.sh | sh -s -- --pkg
+```
+
 ## Computer use
 
 Codex comes with the [computer-use-macosx](https://github.com/Mavergreen/computer-use-macosx) MCP server, so it can see and drive your Mac. To turn it off, add this to `~/.codex/config.toml`:

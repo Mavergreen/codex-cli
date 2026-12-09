@@ -1,20 +1,22 @@
 #!/bin/sh
-# platform: macOS-only -- drives packaging/install-standalone.sh with 10.9's curl, tar and shasum
+# platform: macOS-only -- drives packaging/install.sh with 10.9's curl, tar and shasum
 #   usage: sh tests/install-standalone-test.sh
-#          The standalone one-liner: from a file:// release tree it fetches the latest archive, checks it
+#          The README's default one-liner: from a file:// release tree it fetches the latest archive, checks it
 #          against SHA256SUMS, unpacks it under ~/.local/share/codex-cli, points current at it and
 #          ~/.local/bin/codex at current's launcher, with no sudo. A newer release replaces the older,
 #          a mismatched archive changes nothing, and a ~/.local/bin/codex of someone else's is left alone.
 set -eu
 . "$(dirname "$0")/lib/harness.sh"
 h_setup
-I="$H_REPO/packaging/install-standalone.sh"
+I="$H_REPO/packaging/install.sh"
 REL="$H/rel"
 DL="$REL/codex-cli/releases/latest/download"
 MAVERGREEN_RELEASES="file://$(printf %s "$REL" | sed "s/%/%25/g; s/ /%20/g; s/#/%23/g; s/?/%3F/g")"
 PATH="$H/bin:$PATH"
 H_RECEIPT=2026.10.25
-export MAVERGREEN_RELEASES PATH H_RECEIPT
+# an empty root, so the host's own pkg is never what the installer finds
+MAVERGREEN_INSTALL_ROOT="$H/root"
+export MAVERGREEN_RELEASES PATH H_RECEIPT MAVERGREEN_INSTALL_ROOT
 SHARE="$HOME/.local/share/codex-cli"
 LINK="$HOME/.local/bin/codex"
 
@@ -80,5 +82,37 @@ H_RECEIPT=""
 run
 h_assert_eq 1 "$rc" "no AquaTransport, no install"
 h_assert_contains "$(cat "$H/out")" "AquaTransport is not installed" "and says why"
+H_RECEIPT=2026.10.25
+
+release 20261127.1
+cat "$I" | sh -s >"$H/out" 2>&1 && rc=0 || rc=$?
+h_assert_eq 0 "$rc" "piped into sh, installs the archive ($(cat "$H/out"))"
+h_assert_eq "codex-cli-20261127.1" "$(readlink "$SHARE/current")" "piped into sh, current names the release"
+h_assert_absent "$H/run.log" "piped into sh, no sudo"
+
+release 20261128.1
+H_OSVER=10.15.7 run
+h_assert_eq 0 "$rc" "the archive installs on a later macOS too ($(cat "$H/out"))"
+
+PKGNOTE="the codex-cli pkg is also installed; its updater keeps it current, and install.sh --pkg updates it here"
+h_assert_fails grep -q -F "$PKGNOTE" "$H/out"
+release 20261129.1
+mkdir -p "$H/root/usr/local/mavergreen/codex-cli"
+: > "$H/root/usr/local/mavergreen/codex-cli/mavergreen.plist"
+run
+h_assert_eq 0 "$rc" "with the pkg installed, the archive installs anyway ($(cat "$H/out"))"
+h_assert_eq "codex-cli-20261129.1" "$(readlink "$SHARE/current")" "with the pkg installed, current names the release"
+h_assert_contains "$(cat "$H/out")" "Codex CLI for Mavericks: $PKGNOTE" "with the pkg installed, it says so and how to update it"
+h_assert_absent "$H/run.log" "with the pkg installed, no sudo"
+rm -rf "$H/root"
+
+for _args in --standalone -pkg "--pkg --pkg" "--pkg extra"; do
+  # shellcheck disable=SC2086 # split on purpose
+  sh "$I" $_args >"$H/out" 2>&1 && rc=0 || rc=$?
+  h_assert_eq 2 "$rc" "refuses arguments '$_args'"
+  h_assert_eq "usage: install.sh [--pkg]" "$(cat "$H/out")" "'$_args' gets the usage line"
+done
+h_assert_eq "codex-cli-20261129.1" "$(readlink "$SHARE/current")" "refused arguments change nothing"
+h_assert_absent "$H/run.log" "refused arguments run no sudo"
 
 h_done

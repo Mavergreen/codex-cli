@@ -1,8 +1,8 @@
 #!/bin/sh
-# platform: macOS-only -- drives packaging/install.sh, which reads plists with 10.9's /usr/libexec/PlistBuddy
+# platform: macOS-only -- drives packaging/install.sh --pkg, which reads plists with 10.9's /usr/libexec/PlistBuddy
 #   usage: sh tests/curl-install-test.sh
-#          The README's one-liner: refuses without a new enough AquaTransport before it fetches anything,
-#          then installs rg, ed25519 and codex-cli from a file:// release tree, skipping what is current.
+#          The README's --pkg one-liner: refuses without a new enough AquaTransport before it fetches anything,
+#          then installs rg, ed25519, computer-use-macosx and codex-cli from a file:// release tree, skipping what is current.
 set -eu
 . "$(dirname "$0")/lib/harness.sh"
 [ -x /usr/libexec/PlistBuddy ] || exit 77
@@ -90,7 +90,7 @@ fresh() {
   : > "$H/run.log"; : > "$H/curl.log"
   release_all
 }
-run() { rc=0; out="$(sh "$I" 2>&1)" || rc=$?; log="$(cat "$H/run.log")"; last="$(printf '%s\n' "$out" | tail -n 1)"; }
+run() { rc=0; out="$(sh "$I" --pkg 2>&1)" || rc=$?; log="$(cat "$H/run.log")"; last="$(printf '%s\n' "$out" | tail -n 1)"; }
 DONE="Codex CLI for Mavericks: done. Open a new Terminal window, then run codex."
 URL=https://mavericksforever.com/downloads/AquaTransport.dmg
 tmp_left() { ls -A "$H/tmp"; }
@@ -198,9 +198,9 @@ h_assert_eq "" "$log" "a missing SHA256SUMS installs nothing"
 h_assert_eq "" "$(tmp_left)" "the temp dir is removed after a fetch failure"
 
 fresh
-rc=0; out="$(cat "$I" | sh 2>&1)" || rc=$?; log="$(cat "$H/run.log")"; last="$(printf '%s\n' "$out" | tail -n 1)"
-h_assert_eq 0 "$rc" "works when piped into sh: $out"
-h_assert_eq "$ALL" "$log" "piped into sh, installs all four in order"
+rc=0; out="$(cat "$I" | sh -s -- --pkg 2>&1)" || rc=$?; log="$(cat "$H/run.log")"; last="$(printf '%s\n' "$out" | tail -n 1)"
+h_assert_eq 0 "$rc" "works when piped into sh -s -- --pkg: $out"
+h_assert_eq "$ALL" "$log" "piped into sh -s -- --pkg, installs all four in order"
 h_assert_eq "$DONE" "$last" "piped into sh, ends saying what to do next"
 
 _rq="$(sed 's/ .*//' "$H_REPO/tree/share/codex-cli/requires" | tr '\n' ' ')codex-cli"

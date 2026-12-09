@@ -1,0 +1,1 @@
+The one-line install.sh now installs the standalone archive in your home directory with no sudo, and installs the .pkg products only when given --pkg.
