@@ -1,12 +1,12 @@
 #!/bin/sh
-# platform: host-agnostic -- shipyard's stage_standalone.sh, fetch_product_pkg.sh and check-standalone-archive.sh run on any host
+# platform: host-agnostic -- shipyard's stage_standalone.sh, fetch_product_tar.sh and check-standalone-archive.sh run on any host
 #   usage: build-standalone.sh VERSION OUT-DIR
 #          The standalone archive, the release's primary form: OUT-DIR/codex-cli-VERSION-macos-x86_64.tar.gz,
 #          whose path it prints. VERSION is the release's YYYYMMDD.N. It holds tree/ as committed at
 #          HEAD (the launcher, the installer, the key and the pins), less the pkg-only libexec/mavergreen,
 #          plus the README, share/codex-cli/version, and each requirement packaging/codex-cli.standalone-bundled
-#          names, unpacked from that product's pinned release (components/SHORT/version) without its
-#          manifest. Unpacked anywhere, it runs Codex with nothing else from Mavergreen.
+#          names, unpacked from the standalone archive of that product's pinned release
+#          (components/SHORT/version) without fetch_product_tar.sh's stamps. Unpacked anywhere, it runs Codex with nothing else from Mavergreen.
 #          build-pkg.sh derives the pkg from it. CODEX_STANDALONE_BUNDLES=DIR takes each SHORT's tree from
 #          DIR/SHORT instead of its release (the tests).
 set -eu
@@ -55,11 +55,17 @@ while read -r short path || [ -n "$short" ]; do
     [ -f "$pin" ] || die "no components/$short/version to bundle $short from"
     src="$work/fetched/$short"
     mkdir -p "$work/fetched"
-    sh "$SHIPYARD_SCRIPTS/fetch_product_pkg.sh" "$short" "$(tr -d '[:space:]' < "$pin")" "$src" >/dev/null
+    # spec: shipyard fetch_product_tar.sh -- no fallback between platforms, so each names the one its release publishes
+    case "$short" in
+      ed25519) plat=macos-universal ;;
+      *) plat=macos-x86_64 ;;
+    esac
+    sh "$SHIPYARD_SCRIPTS/fetch_product_tar.sh" --platform "$plat" "$short" "$(tr -d '[:space:]' < "$pin")" "$src" >/dev/null
   fi
   mkdir -p "$T/$path"
   cp -Rp "$src/." "$T/$path/"
-  rm -f "$T/$path/mavergreen.plist"
+  # fetch_product_tar.sh's trust stamps, and a pkg tree's manifest from CODEX_STANDALONE_BUNDLES, are not the product's
+  rm -f "$T/$path/mavergreen.plist" "$T/$path/.mavergreen-archive-sha256" "$T/$path/.mavergreen-tree-verified"
 done < "$REPO/packaging/codex-cli.standalone-bundled"
 find "$ROOT" -name '._*' -delete
 mkdir -p "$OUTDIR"

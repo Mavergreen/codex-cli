@@ -37,6 +37,9 @@ for s in rg ed25519 computer-use-macosx; do
   printf '#!/bin/sh\n' > "$H/bundles/$s/bin/$s"; chmod 755 "$H/bundles/$s/bin/$s"
   : > "$H/bundles/$s/mavergreen.plist"
 done
+# what fetch_product_tar.sh leaves beside an archive's tree
+: > "$H/bundles/computer-use-macosx/.mavergreen-archive-sha256"
+: > "$H/bundles/computer-use-macosx/.mavergreen-tree-verified"
 CODEX_STANDALONE_BUNDLES="$H/bundles"
 export CODEX_STANDALONE_BUNDLES
 V=20261017.1
@@ -57,6 +60,8 @@ h_assert_present "$SAT/libexec/codex-cli/bundled/rg/bin/rg" "the archive bundles
 h_assert_present "$SAT/libexec/codex-cli/bundled/ed25519/bin/ed25519" "the archive bundles ed25519"
 h_assert_present "$SAT/libexec/codex-cli/bundled/computer-use-macosx/bin/computer-use-macosx" "the archive bundles computer-use-macosx"
 h_assert_absent "$SAT/libexec/codex-cli/bundled/rg/mavergreen.plist" "a bundle comes without its manifest"
+h_assert_absent "$SAT/libexec/codex-cli/bundled/computer-use-macosx/.mavergreen-archive-sha256" "a bundle comes without the fetch's archive stamp"
+h_assert_absent "$SAT/libexec/codex-cli/bundled/computer-use-macosx/.mavergreen-tree-verified" "a bundle comes without the fetch's tree stamp"
 h_assert_absent "$SAT/libexec/mavergreen" "the archive has no uninstall hook"
 h_assert_eq "$V" "$(cat "$SAT/share/codex-cli/version")" "the archive says its version"
 mkdir "$H/p1"

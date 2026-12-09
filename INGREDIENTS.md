@@ -478,8 +478,10 @@ The release's primary form is `codex-cli-VERSION-macos-x86_64.tar.gz`, and the p
 (the maintainer's archive-first ruling, 2026-11-23). `packaging/build-standalone.sh` stages:
 - `tree/` as committed, less the pkg-only `libexec/mavergreen`;
 - the README and `share/codex-cli/version`;
-- each requirement `packaging/codex-cli.standalone-bundled` names, unpacked from its pinned release without
-  its manifest, under `libexec/codex-cli/bundled/SHORT`.
+- each requirement `packaging/codex-cli.standalone-bundled` names, unpacked under
+  `libexec/codex-cli/bundled/SHORT` from its pinned release's own standalone archive, which shipyard's
+  `fetch_product_tar.sh` fetches and verifies. A fetch never falls back from one platform to another, so
+  ed25519 is fetched as `macos-universal`, the only archive it publishes, and the rest as `macos-x86_64`.
 
 It is archived with shipyard's `stage_standalone.sh` and judged by `check-standalone-archive.sh`.
 `packaging/build-pkg.sh` makes the pkg from it with shipyard's `stage_pkg_from_archive.sh`. That
