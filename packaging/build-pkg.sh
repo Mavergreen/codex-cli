@@ -64,7 +64,7 @@ find "$ROOT" -path "$UPD" -prune -o \( -type f -o -type l \) -print > "$work/sta
 [ "$(head -n 1 "$T/bin/codex")" = "#!/bin/sh" ] || die "tree/bin/codex is not the launcher script"
 while IFS= read -r f; do
   case "$f" in
-    "$T/bin/codex") ;;
+    "$T/bin/codex"|"$T/share/purser/providers/codex") ;;
     */codex|*/codex-code-mode-host) die "${f#"$ROOT"/}: a Codex binary; the pkg carries none" ;;
   esac
   [ -L "$f" ] && continue

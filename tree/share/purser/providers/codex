@@ -1,0 +1,223 @@
+#!/usr/bin/perl
+# platform: host-agnostic -- reads Codex auth.json and queries ChatGPT usage via curl and perl 5.16+
+# spec: Purser Provider Protocol v1 (Mavergreen/purser DESIGN.md)
+use strict;
+use warnings;
+use B ();
+use IPC::Open3 ();
+use JSON::PP ();
+use Symbol ();
+
+my $PROVIDER_NAME = 'Codex';
+my $API_URL = $ENV{PURSER_CODEX_URL} || 'https://chatgpt.com/backend-api/wham/usage';
+my $CURL = $ENV{PURSER_CODEX_CURL} || '/usr/bin/curl';
+my $VERSION = $ENV{PURSER_VERSION} || '0';
+my $HOME = $ENV{HOME} || '';
+
+my $JSON = JSON::PP->new->utf8->canonical(1);
+
+sub emit_and_exit {
+    my ($obj, $rc) = @_;
+    print $JSON->encode($obj), "\n";
+    exit($rc || 0);
+}
+
+sub fail_msg {
+    my ($msg) = @_;
+    emit_and_exit({
+        version => 1,
+        name    => $PROVIDER_NAME,
+        status  => 'error',
+        message => $msg,
+    }, 0);
+}
+
+sub is_json_num {
+    my ($v) = @_;
+    return 0 if !defined($v) || ref($v);
+    my $flags = B::svref_2object(\$v)->FLAGS;
+    return (($flags & (B::SVf_IOK() | B::SVf_NOK())) && !($flags & B::SVf_POK())) ? 1 : 0;
+}
+
+sub is_json_str {
+    my ($v) = @_;
+    return 0 if !defined($v) || ref($v);
+    my $flags = B::svref_2object(\$v)->FLAGS;
+    return ($flags & B::SVf_POK()) ? 1 : 0;
+}
+
+sub clamp_pct {
+    my ($v) = @_;
+    return 0.0 if !defined($v) || $v < 0;
+    return 100.0 if $v > 100;
+    return 0.0 + $v;
+}
+
+sub decode_json_safe {
+    my ($raw) = @_;
+    return undef unless defined($raw) && length($raw);
+    my $doc = eval { $JSON->decode($raw) };
+    return $@ ? undef : $doc;
+}
+
+sub read_file_bytes {
+    my ($path) = @_;
+    open my $fh, '<:raw', $path or return undef;
+    local $/;
+    my $data = <$fh>;
+    close $fh;
+    return $data;
+}
+
+sub auth_path {
+    my $dir = $ENV{CODEX_HOME};
+    return "$dir/auth.json" if defined($dir) && length($dir);
+    return "$HOME/.codex/auth.json";
+}
+
+sub curl_quote {
+    my ($s) = @_;
+    $s =~ s/\\/\\\\/g;
+    $s =~ s/"/\\"/g;
+    return '"' . $s . '"';
+}
+
+sub fetch_usage_http {
+    my ($token, $account_id) = @_;
+    my ($in, $out);
+    my $err = Symbol::gensym();
+    my $pid = eval {
+        IPC::Open3::open3(
+            $in, $out, $err,
+            $CURL, '-sS', '--max-time', '30', '-w', "\n%{http_code}", '-K', '-'
+        );
+    };
+    return ('OFFLINE', '') if $@ || !$pid;
+    print {$in} "url = " . curl_quote($API_URL) . "\n";
+    print {$in} "header = " . curl_quote("Authorization: Bearer $token") . "\n";
+    print {$in} "header = \"Accept: application/json\"\n";
+    print {$in} "header = " . curl_quote("User-Agent: Purser/$VERSION") . "\n";
+    if (defined($account_id) && length($account_id)) {
+        print {$in} "header = " . curl_quote("ChatGPT-Account-Id: $account_id") . "\n";
+    }
+    close $in;
+    local $/;
+    my $raw = <$out>;
+    $raw = '' unless defined $raw;
+    my $ignored = <$err>;
+    close $out;
+    close $err;
+    waitpid($pid, 0);
+    return ('OFFLINE', '') if $? != 0;
+
+    my ($body, $code) = $raw =~ /^(.*)\n([0-9]{3})\z/s;
+    return ('UNEXPECTED', '') unless defined $code;
+    $code += 0;
+    return ('OK', $body) if $code >= 200 && $code < 300;
+    if ($code == 401 || ($code == 403 && defined decode_json_safe($body))) {
+        return ('SIGN_IN_AGAIN', '');
+    }
+    return ('UNEXPECTED', '');
+}
+
+sub codex_kind {
+    my ($w) = @_;
+    return 0 unless ref($w) eq 'HASH';
+    my $secs = $w->{limit_window_seconds};
+    return 0 unless is_json_num($secs);
+    return 1 if $secs >= 518400;
+    return 2 if $secs <= 21600;
+    return 0;
+}
+
+sub read_window {
+    my ($w) = @_;
+    return ('OK', undef) unless ref($w) eq 'HASH';
+    my $pct = $w->{used_percent};
+    return ('OK', undef) unless defined $pct;
+    return ('ERR', undef) unless is_json_num($pct);
+    my $out = { used_percent => clamp_pct($pct) };
+    if (is_json_num($w->{reset_at}) && $w->{reset_at} > 0) {
+        $out->{resets_at} = int($w->{reset_at});
+    }
+    return ('OK', $out);
+}
+
+my $raw = read_file_bytes(auth_path());
+fail_msg('Not signed in: run "codex" to sign in') unless defined $raw;
+
+my $auth = decode_json_safe($raw);
+fail_msg('Unexpected response from OpenAI') unless ref($auth) eq 'HASH';
+
+my $mode = $auth->{auth_mode};
+my $tokens = $auth->{tokens};
+my $apikey = $auth->{OPENAI_API_KEY};
+if ((is_json_str($mode) && $mode eq 'apikey') || (ref($tokens) ne 'HASH' && is_json_str($apikey))) {
+    fail_msg('Codex is using an API key; usage limits apply only to ChatGPT sign-in');
+}
+if (ref($tokens) ne 'HASH' || !is_json_str($tokens->{access_token})) {
+    fail_msg('Not signed in: run "codex" to sign in');
+}
+my $token = $tokens->{access_token};
+fail_msg('Unexpected response from OpenAI') unless length($token) > 0;
+
+my $account_id = '';
+if (defined $tokens->{account_id}) {
+    if (is_json_str($tokens->{account_id}) && length($tokens->{account_id}) > 0) {
+        $account_id = $tokens->{account_id};
+    } elsif (!is_json_str($tokens->{account_id})) {
+        fail_msg('Unexpected response from OpenAI');
+    }
+}
+
+my ($status, $body) = fetch_usage_http($token, $account_id);
+fail_msg("Couldn't reach OpenAI (offline?)") if $status eq 'OFFLINE';
+fail_msg('Signed out or expired: run "codex" to sign in again') if $status eq 'SIGN_IN_AGAIN';
+fail_msg('Unexpected response from OpenAI') if $status ne 'OK';
+
+my $doc = decode_json_safe($body);
+fail_msg('Unexpected response from OpenAI') unless ref($doc) eq 'HASH';
+my $rl = $doc->{rate_limit};
+fail_msg('Unexpected response from OpenAI') unless ref($rl) eq 'HASH';
+
+my @raw_wins = ($rl->{primary_window}, $rl->{secondary_window});
+my @parsed;
+my @kinds;
+for my $i (0 .. 1) {
+    my ($ok, $pw) = read_window($raw_wins[$i]);
+    fail_msg('Unexpected response from OpenAI') if $ok ne 'OK';
+    $parsed[$i] = $pw;
+    $kinds[$i] = codex_kind($raw_wins[$i]);
+}
+
+my ($weekly, $five_hr);
+for my $i (0 .. 1) {
+    next unless $parsed[$i];
+    $weekly = $parsed[$i] if $kinds[$i] == 1 && !$weekly;
+    $five_hr = $parsed[$i] if $kinds[$i] == 2 && !$five_hr;
+}
+# spec: without limit_window_seconds, primary is the 5-hour session window and secondary is weekly
+$weekly = $parsed[1] if $kinds[1] == 0 && $parsed[1] && !$weekly;
+$five_hr = $parsed[0] if $kinds[0] == 0 && $parsed[0] && !$five_hr;
+
+my @windows;
+if ($weekly) {
+    $weekly->{label} = 'Weekly';
+    push @windows, $weekly;
+}
+if ($five_hr) {
+    $five_hr->{label} = '5-hour';
+    push @windows, $five_hr;
+}
+
+my $out = {
+    version => 1,
+    name    => $PROVIDER_NAME,
+    status  => 'ok',
+    windows => \@windows,
+};
+if ($weekly) {
+    $out->{remaining_percent} = clamp_pct(100.0 - $weekly->{used_percent});
+}
+
+emit_and_exit($out, 0);
