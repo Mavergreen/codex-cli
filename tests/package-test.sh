@@ -49,9 +49,9 @@ a_eq "" "$(awk -F'\t' '{ m = $2; o = substr(m, length(m)) + 0 }
   m ~ /^10/ && int(o / 4) % 2 == 0 { print $1 " " m }
   m ~ /^4/ && o % 2 == 0 { print $1 " " m }' "$T/modes")" "every payload file is world-readable and every directory world-searchable"
 M=usr/local/mavergreen/codex-cli
-a_eq "" "$(grep -E '/(codex|codex-code-mode-host)$' "$T/bom" | grep -v "^$M/bin/codex\$" || true)" "no Codex binary is in the payload"
+a_eq "" "$(grep -E '/(codex|codex-code-mode-host)$' "$T/bom" | grep -v -E "^$M/(bin/codex|share/purser/providers/codex)\$" || true)" "no Codex binary is in the payload"
 a_eq "" "$(grep -E 'codex-code-mode-host|codex-resources|codex-voice-host|build-manifest|codex-path|/packages/' "$T/bom" || true)" "the payload has no Codex host, resources, voice runtime or build manifest"
-for f in bin/codex libexec/codex-cli/lib.sh libexec/codex-cli/link.sh libexec/codex-cli/mcp.sh libexec/codex-cli/install.sh libexec/mavergreen/pre-uninstall; do
+for f in bin/codex libexec/codex-cli/lib.sh libexec/codex-cli/link.sh libexec/codex-cli/mcp.sh libexec/codex-cli/install.sh libexec/mavergreen/pre-uninstall share/purser/providers/codex; do
   a_eq "100755" "$(awk -F'\t' -v p="$M/$f" '$1 == p { print $2 }' "$T/modes")" "$f is executable"
 done
 for f in share/codex-cli/requires share/codex-cli/aquatransport-min-version share/codex-cli/ed25519_key.pub share/codex-cli/version share/doc/codex-cli/LICENSE share/doc/codex-cli/NOTICE share/doc/codex-cli/README.md; do
@@ -74,7 +74,8 @@ usr/local/mavergreen/codex-cli/share/codex-cli/requires
 usr/local/mavergreen/codex-cli/share/codex-cli/version
 usr/local/mavergreen/codex-cli/share/doc/codex-cli/LICENSE
 usr/local/mavergreen/codex-cli/share/doc/codex-cli/NOTICE
-usr/local/mavergreen/codex-cli/share/doc/codex-cli/README.md" "$(cat "$T/payload")" "the payload is the launcher, the installer, the uninstall hook, the requires, AquaTransport pin, key and version, the docs, the manifest, the updater and its LaunchAgent"
+usr/local/mavergreen/codex-cli/share/doc/codex-cli/README.md
+usr/local/mavergreen/codex-cli/share/purser/providers/codex" "$(cat "$T/payload")" "the payload is the launcher, the installer, the uninstall hook, the requires, AquaTransport pin, key and version, the docs, the manifest, the updater and its LaunchAgent"
 
 # The preinstall requires each product the tree's requires file names, and says where to get it.
 pre="$C/Scripts/preinstall"

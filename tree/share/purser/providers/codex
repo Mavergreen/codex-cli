@@ -196,7 +196,7 @@ for my $i (0 .. 1) {
     $weekly = $parsed[$i] if $kinds[$i] == 1 && !$weekly;
     $five_hr = $parsed[$i] if $kinds[$i] == 2 && !$five_hr;
 }
-# spec: without limit_window_seconds, primary is the 5-hour session window and secondary is weekly
+# spec: Mavergreen/purser DESIGN.md -- without limit_window_seconds, primary is the 5-hour session window and secondary is weekly
 $weekly = $parsed[1] if $kinds[1] == 0 && $parsed[1] && !$weekly;
 $five_hr = $parsed[0] if $kinds[0] == 0 && $parsed[0] && !$five_hr;
 
