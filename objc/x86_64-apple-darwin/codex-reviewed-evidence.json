@@ -277,9 +277,9 @@
       "version": "0.3.2"
     },
     {
-      "checksum": "0348a1c054491f4bfe6ab86a7b6ab1e44e45d899005de92f58b3df180b36ddaf",
+      "checksum": "aeb9553e62312c8756a5979254fc6d7da8bbeb5986a1e17037fab932f7037917",
       "name": "arboard",
-      "version": "3.6.1"
+      "version": "3.7.0"
     }
   ],
   "kind": "objc-build-evidence",
@@ -289,7 +289,7 @@
       "class": "NSArray",
       "id": "arboard-file-list-iter",
       "kind": "-",
-      "note": "objc2-foundation-0.3.2 src/array.rs:351 (sha256:b27c3e1bcb83f79b094aa2f1214e70e91800062032b8561214046fd713b4f7d5): Iter(iter::Iter<a, NSArray<T>>) fast-enumerates the NSArray it holds; arboard-3.6.1 src/platform/osx.rs:244-260 (sha256:34ee374c87aa79fa2b7b3ac7cf94cadb4a6f2300341b650865d32742c7245e57): file_list iterates the NSArray readObjectsForClasses:options: returns",
+      "note": "objc2-foundation-0.3.2 src/array.rs:351 (sha256:b27c3e1bcb83f79b094aa2f1214e70e91800062032b8561214046fd713b4f7d5): Iter(iter::Iter<a, NSArray<T>>) fast-enumerates the NSArray it holds; arboard-3.7.0 src/platform/osx.rs:251-267 (sha256:da9c443c9b752dcbe1b769cb92344e14182256f27863bfb6e79869bf5d4db87b): file_list iterates the NSArray readObjectsForClasses:options: returns",
       "path": "<core::iter::adapters::filter_map::FilterMap<objc2_foundation::array::Iter<objc2::runtime::AnyObject>, <arboard::platform::osx::Get>::file_list::{closure#0}::{closure#0}::{closure#0}> as core::iter::traits::iterator::Iterator>::next",
       "position": {
         "field": "0",
@@ -305,8 +305,8 @@
           "sha256": "b27c3e1bcb83f79b094aa2f1214e70e91800062032b8561214046fd713b4f7d5"
         },
         {
-          "cite": "crate:arboard-3.6.1/src/platform/osx.rs",
-          "sha256": "34ee374c87aa79fa2b7b3ac7cf94cadb4a6f2300341b650865d32742c7245e57"
+          "cite": "crate:arboard-3.7.0/src/platform/osx.rs",
+          "sha256": "da9c443c9b752dcbe1b769cb92344e14182256f27863bfb6e79869bf5d4db87b"
         }
       ]
     },
