@@ -112,7 +112,7 @@ jobs:
   # Not "build": release.yml's build job reports that check, and both must be required separately.
   codex-build:
     runs-on: ubuntu-latest
-    # platform: Codex 0.172 compiled in about three hours on macos-26; GitHub's job limit is six
+    # platform: Codex 0.177.3 cross-built in about two hours here; GitHub's job limit is six
     timeout-minutes: 360
     outputs:
       id: ${{ steps.id.outputs.id }}
