@@ -44,7 +44,10 @@ case "$BIN" in
       PREFIX=$(sh "$HERE/fetch-recaulk-objc.sh" | sed -n 1p)
       # spec: build/objc-build-evidence.sh -- the map its proof names, and the objects codex was linked from
       LINKMAP="$BUILD_ROOT/objc-$MODE/linkmaps/codex.map"
-      OBJDIRS="$BUILD_ROOT/codex-$MODE-target/x86_64-apple-darwin/release/deps"
+      # the target as build-codex.sh named it, which is how the map records its objects
+      OBJDIRS=$(sh "$HERE/objc-object-dirs.sh" "$LINKMAP" "$(mavericks_build_root)/codex-$MODE-target") ||
+        { echo "compat-guard: cannot read the object directories from $LINKMAP" >&2; exit 4; }
+      OBJDIRS=$(printf "%s\n" "$OBJDIRS" | paste -s -d : -)
     else
       EVIDENCE="$BUILD_ROOT/objc-$MODE/evidence/$(basename "$BIN").json"
     fi

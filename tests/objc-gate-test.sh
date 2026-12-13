@@ -100,7 +100,8 @@ if [ -n "${CODEX_GATE_MODE:-}" ]; then
   CRATES=$(sed -n 's/^crate_sources=//p' "$ART/build-manifest")
   SDKR=$(sh "$SHIPYARD_SCRIPTS/fetch_sdk.sh" --arch x86_64)
   # spec: build/compat-guard.sh header -- codex's link map and objects, so the analyzer can attest its relocations
-  LINKED="CODEX_OBJC_LINK_MAP=$OBJC/linkmaps/codex.map CODEX_OBJC_OBJECT_DIRS=$BR/codex-$MODE-target/x86_64-apple-darwin/release/deps"
+  ODIRS=$(sh "$ROOT/build/objc-object-dirs.sh" "$OBJC/linkmaps/codex.map" "$BR/codex-$MODE-target" | paste -s -d : -)
+  LINKED="CODEX_OBJC_LINK_MAP=$OBJC/linkmaps/codex.map${ODIRS:+ CODEX_OBJC_OBJECT_DIRS=$ODIRS}"
   ROOTS="CODEX_OBJC_SOURCE_ROOT=$TREE CODEX_OBJC_CRATE_SOURCES=$CRATES CODEX_OBJC_SDK_ROOT=$SDKR $LINKED"
   guard "$ART/codex"
   rebuilt=$report rebuilt_rc=$rc
