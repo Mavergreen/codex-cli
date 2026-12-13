@@ -63,8 +63,9 @@ ART="$BUILD_ROOT/codex-$MODE"
 OBJC="$BUILD_ROOT/objc-$MODE"
 SOURCE="$BUILD_ROOT/codex-src"
 MAP="$OBJC/linkmaps/codex.map"
-# spec: build/build-codex.sh -- the objects codex was linked from
-DEPS="$BUILD_ROOT/codex-$MODE-target/x86_64-apple-darwin/release/deps"
+# spec: build/build-codex.sh -- the cargo target codex was linked in; build/objc-object-dirs.sh reads
+#       which of its directories hold the objects the map names
+TARGET="$BUILD_ROOT/codex-$MODE-target"
 # spec: build/build-codex.sh -- each binary's dSYM, made after the link, through which Drydock matches
 #       inlined code
 DSYMS="$OBJC/dsym"
@@ -194,7 +195,12 @@ merge "$GENH" "$RESH" "$EVH" || fail "could not merge the code-mode host's build
 status=0
 for name in codex codex-code-mode-host; do
   set -- --artifact "$ART/$name" --root "$ART" --references "$REFS" --report "$OBJC/reports/$name.objc-compat.json" --mode strict
-  if [ "$name" = codex ]; then set -- "$@" --build-evidence "$EV" --provider-prefix "$PREFIX" --link-map "$MAP" --object-dir "$DEPS"
+  if [ "$name" = codex ]; then
+    set -- "$@" --build-evidence "$EV" --provider-prefix "$PREFIX" --link-map "$MAP"
+    dirs=$(sh "$HERE/objc-object-dirs.sh" "$MAP" "$TARGET") || fail "cannot read the object directories from $MAP"
+    while IFS= read -r d; do [ -z "$d" ] || set -- "$@" --object-dir "$d"; done <<EOF
+$dirs
+EOF
   else set -- "$@" --build-evidence "$EVH"; fi
   [ "$name" != codex ] || [ -z "$RECEIPT" ] || set -- "$@" --source-receipt "$RECEIPT"
   set -- "$@" --source-root "$SOURCE" --crate-sources "$CRATES" --sdk-root "$SDK"
