@@ -1,3 +1,3 @@
 REPO=https://github.com/openai/codex.git
-REF=rust-v0.177.3
-DIGEST=58a34cdec07973026e933ce8ee6d436df11d22b9
+REF=rust-v0.177.4
+DIGEST=50c90d2e9294930c2a5ee77eb106498f1e2a096e
