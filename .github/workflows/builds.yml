@@ -248,6 +248,17 @@ jobs:
       #       job's outcome: the guards below still fail on the stale evidence, and the commit reruns CI.
       #       aarch64-apple-darwin's rows are the same as x86_64's (build/objc-reviewed-dir.sh), so this
       #       one build host carries all four files, and the proof it reruns checks their content.
+      # The pairing below is sound only while the two triples' rows are equal: never carry aarch64
+      # evidence this x86_64 build did not check. A failure here also skips the refresh.
+      - name: aarch64 evidence equals x86_64's
+        if: steps.proof.outputs.rc != '0'
+        run: |
+          set -eu
+          for n in codex codex-code-mode-host; do
+            cmp -s "objc/x86_64-apple-darwin/$n-reviewed-evidence.json" "objc/aarch64-apple-darwin/$n-reviewed-evidence.json" ||
+              { echo "::error::aarch64 evidence differs from x86_64; refresh needs an aarch64 binary ($n)"; exit 1; }
+          done
+
       - name: Carry reviewed Objective-C evidence across a Renovate crate bump
         if: steps.proof.outputs.rc != '0'
         uses: Mavergreen/shipyard/.github/actions/objc-refresh@v1
