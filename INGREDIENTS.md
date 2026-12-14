@@ -30,8 +30,9 @@ archive's own), else the `rg` package's `/usr/local/mavergreen/rg/bin/rg`. The i
 each build's signature with the archive's `ed25519-verify`, else the `ed25519` product's beside its
 tree. What CI tests against is
 pinned all the same: the 10.9 smokes install, and `builds.yml` signs with, the releases named in
-`components/rg/version`, `components/ed25519/version` and `components/computer-use-macosx/version`, which `build/fetch-required-pkg.sh` fetches
-and checks against that release's `SHA256SUMS` and Renovate's `github-releases` moves. The pins say
+`components/rg/version`, `components/ed25519/version` and `components/computer-use-macosx/version`, which shipyard's
+`install-products.sh --fetch-to` fetches with their requires and checks against each release's `SHA256SUMS`, and Renovate's
+`github-releases` moves. The pins say
 what was tested, not what a user needs: `requires` asks for the packages, at any version.
 
 Codex is fetched into a host-local build root with shipyard's `clone_pinned.sh`. The exact Codex
