@@ -110,7 +110,7 @@ jobs:
           sed 's/^::warning::/**Warning:** /' "$work/report" >> "$GITHUB_STEP_SUMMARY"
 
   # Not "build": release.yml's build job reports that check, and both must be required separately.
-  codex-build:
+  build-upstream-parity:
     runs-on: ubuntu-latest
     # platform: Codex 0.177.3 cross-built in about two hours here; GitHub's job limit is six
     timeout-minutes: 360
@@ -443,7 +443,7 @@ jobs:
   # required checks by name.
   on-mavericks:
     name: builds-on-mavericks
-    needs: [codex-build]
+    needs: [build-upstream-parity]
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -484,9 +484,9 @@ jobs:
           for p in rg ed25519 computer-use-macosx; do sh build/fetch-required-pkg.sh "$p" deps; done
       - uses: Mavergreen/mavericks-vm@v1
         env:
-          CX_ID: ${{ needs.codex-build.outputs.id }}
-          CX_NEXT: ${{ needs.codex-build.outputs.next }}
-          CX_CODEX: ${{ needs.codex-build.outputs.codex }}
+          CX_ID: ${{ needs.build-upstream-parity.outputs.id }}
+          CX_NEXT: ${{ needs.build-upstream-parity.outputs.next }}
+          CX_CODEX: ${{ needs.build-upstream-parity.outputs.codex }}
         with:
           image-key: ${{ secrets.MAVERICKS_VM_KEY }}
           envs: 'CX_ID CX_NEXT CX_CODEX'
@@ -590,11 +590,11 @@ jobs:
             esac
             "$codex" app-server daemon stop
 
-  # spec: shipyard SKILL.md "Renovate carries reviewed Objective-C evidence" -- commits what codex-build's
+  # spec: shipyard SKILL.md "Renovate carries reviewed Objective-C evidence" -- commits what build-upstream-parity's
   #       objc-refresh step carried, as the pins bot, onto the head that build ran on. No tracked-lock:
   #       this repo tracks no Cargo.lock; Codex's is upstream's, inside the prepared source.
   objc-refresh:
-    needs: [codex-build]
+    needs: [build-upstream-parity]
     if: always()
     permissions:
       actions: read
@@ -604,8 +604,8 @@ jobs:
       PINS_BOT_PRIVATE_KEY: ${{ secrets.PINS_BOT_PRIVATE_KEY }}
 
   scan:
-    needs: [codex-build]
-    if: always() && (needs.codex-build.outputs.publish == 'yes')
+    needs: [build-upstream-parity]
+    if: always() && (needs.build-upstream-parity.outputs.publish == 'yes')
     permissions:
       actions: read
       contents: read
@@ -622,8 +622,8 @@ jobs:
   # build if a concurrent run published one meanwhile, then prunes by the retention rule. It holds
   # no key.
   publish:
-    needs: [codex-build, on-mavericks, scan]
-    if: needs.codex-build.outputs.publish == 'yes'
+    needs: [build-upstream-parity, on-mavericks, scan]
+    if: needs.build-upstream-parity.outputs.publish == 'yes'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -641,7 +641,7 @@ jobs:
       - name: Publish to the codex-builds channel
         env:
           GH_TOKEN: ${{ github.token }}
-          ID: ${{ needs.codex-build.outputs.id }}
+          ID: ${{ needs.build-upstream-parity.outputs.id }}
         run: |
           sh build/channel-publish.sh upload --repo Mavergreen/codex-cli --tag codex-builds \
             --dir "$RUNNER_TEMP/channel" --id "$ID" --verify-with tree/share/codex-cli/ed25519_key.pub

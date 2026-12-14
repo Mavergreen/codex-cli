@@ -376,7 +376,7 @@ refreshed on its branch. The pin refuses a prerelease or otherwise non-`x.y.z` t
 `0.162.0-alpha.1-mavericks.1` has no order the update check can compare, so the form is
 unsupported rather than mapped.
 
-`builds.yml` has a `codex-build` job on `macos-26` (the upstream-pin check, the build identity and
+`builds.yml` has a `build-upstream-parity` job on `ubuntu-latest` (the upstream-pin check, the build identity and
 publish decision, the cross build, the updater, the compat guard tests, the repo tests, the
 tarball and its metadata, a second tarball one build number later, signing with the family key, a
 check that the signature verifies against the key the pkg ships, and a test pkg), `on-mavericks`,
