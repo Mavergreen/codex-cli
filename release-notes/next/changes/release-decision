@@ -1,0 +1,1 @@
+A manual release now also counts this package's own code changes, so it publishes when only the packaging scripts changed.

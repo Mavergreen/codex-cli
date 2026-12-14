@@ -30,7 +30,7 @@ concurrency:
 jobs:
   # spec: INGREDIENTS.md "Versioning" -- self-upstream-date: shipyard's release-version.sh derives
   #       YYYYMMDD.N, and check-release-version.sh checks it and its committed notes. Only a dispatch
-  #       publishes, and only when release-needed.sh says the declared state is unreleased.
+  #       publishes, and only when release-decision.sh says to.
   version-check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -56,23 +56,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          mode="$(sh "$SHIPYARD_SCRIPTS/release-mode.sh")"
-          t="$(sh "$SHIPYARD_SCRIPTS/release-version.sh" --product codex-cli --mode "$mode")"
-          pub=no
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-            if [ "$LOCAL_RELEASE" = true ]; then
-              pub=yes
-            else
-              digest="$(sh "$SHIPYARD_SCRIPTS/release-state.sh")"
-              answer="$(sh "$SHIPYARD_SCRIPTS/release-needed.sh" --digest "$digest" --version "$t")"
-              echo "release-needed: $answer"
-              if [ "$answer" = PUBLISH ]; then pub=yes; fi
-            fi
-          fi
+          # spec: shipyard scripts/release-decision.sh -- the one publish decision: a local_release dispatch, a
+          #       declared state no release carries, or own code changed since the release carrying it
+          sh "$SHIPYARD_SCRIPTS/release-decision.sh" --product codex-cli --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/decision"
+          cat "$RUNNER_TEMP/decision"
+          get() { sed -n "s/^$1=//p" "$RUNNER_TEMP/decision"; }
+          t="$(get version)"; pub="$(get publish)"; mode="$(get mode)"
+          # spec: shipyard SKILL.md "Release workflow" -- deliberate publish: release-decision.sh decides what and
+          #       whether; only a dispatch publishes, so a push builds and gates without cutting
+          [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || pub=no
           sh "$SHIPYARD_SCRIPTS/check-release-version.sh" --product codex-cli --version "$t" --sha "$GITHUB_SHA" \
             --mode "$mode" --publishing "$pub"
           { echo "tag=$t"; echo "publish=$pub"; echo "mode=$mode"; } >> "$GITHUB_OUTPUT"
-          echo "version=$t publish=$pub mode=$mode"
 
   # Linux-hosted (the maintainer's standing order, 2026-11-23): the updater is the only compiled thing,
   # and shipyard's build_updater.sh builds it with clang22 here as on a Mac; the pkg is read with
