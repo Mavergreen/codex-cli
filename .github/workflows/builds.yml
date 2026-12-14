@@ -228,9 +228,41 @@ jobs:
       #       built. A blocking or unmeasurable send does not stop here: the CTest guards below rerun the
       #       strict analysis on that proof and fail, and the proof is uploaded either way.
       - name: Write the Objective-C proof
+        id: proof
         run: |
-          echo "CODEX_OBJC=$(sh build/resolve-build-root.sh)/objc-cross" >> "$GITHUB_ENV"
-          sh build/objc-build-evidence.sh cross || echo "::warning::objc-build-evidence.sh cross exited $?; the compat guards decide"
+          root=$(sh build/resolve-build-root.sh)
+          echo "CODEX_OBJC=$root/objc-cross" >> "$GITHUB_ENV"
+          rc=0; sh build/objc-build-evidence.sh cross || rc=$?
+          [ "$rc" = 0 ] || echo "::warning::objc-build-evidence.sh cross exited $rc; the compat guards decide"
+          {
+            echo "rc=$rc"
+            echo "root=$root"
+            echo "triple=$(basename "$(sh build/objc-reviewed-dir.sh)")"
+            echo "crates=$(sed -n 's/^crate_sources=//p' "$root/codex-cross/build-manifest")"
+            echo "sdk=$(sh "$SHIPYARD_SCRIPTS/fetch_sdk.sh" --arch x86_64)"
+          } >> "$GITHUB_OUTPUT"
+
+      # spec: shipyard SKILL.md "Renovate carries reviewed Objective-C evidence" -- on a renovate/* branch
+      #       whose proof failed, carries the reviewed evidence to the crates this build locked, reruns the
+      #       proof on it, and uploads what passes for the objc-refresh job to commit. It never changes this
+      #       job's outcome: the guards below still fail on the stale evidence, and the commit reruns CI.
+      #       aarch64-apple-darwin's rows are the same as x86_64's (build/objc-reviewed-dir.sh), so this
+      #       one build host carries all four files, and the proof it reruns checks their content.
+      - name: Carry reviewed Objective-C evidence across a Renovate crate bump
+        if: steps.proof.outputs.rc != '0'
+        uses: Mavergreen/shipyard/.github/actions/objc-refresh@v1
+        with:
+          name: ${{ steps.proof.outputs.triple }}
+          pairs: |
+            objc/x86_64-apple-darwin/codex-reviewed-evidence.json=${{ steps.proof.outputs.root }}/codex-cross/codex
+            objc/x86_64-apple-darwin/codex-code-mode-host-reviewed-evidence.json=${{ steps.proof.outputs.root }}/codex-cross/codex-code-mode-host
+            objc/aarch64-apple-darwin/codex-reviewed-evidence.json=${{ steps.proof.outputs.root }}/codex-cross/codex
+            objc/aarch64-apple-darwin/codex-code-mode-host-reviewed-evidence.json=${{ steps.proof.outputs.root }}/codex-cross/codex-code-mode-host
+          lock: ${{ steps.proof.outputs.root }}/codex-src/codex-rs/Cargo.lock
+          crate-sources: ${{ steps.proof.outputs.crates }}
+          source-root: ${{ steps.proof.outputs.root }}/codex-src
+          sdk-root: ${{ steps.proof.outputs.sdk }}
+          evidence: sh build/objc-build-evidence.sh cross
 
       # CODEX_CROSS_ONLY_MANIFEST: CI has no native build to compare with, so the cross manifest is checked
       # against the pins alone; the native-vs-cross comparison is an out-of-band check; nothing enforces it.
@@ -546,6 +578,19 @@ jobs:
               *) echo "after its update, the daemon does not answer with app-server $CX_CODEX"; exit 1 ;;
             esac
             "$codex" app-server daemon stop
+
+  # spec: shipyard SKILL.md "Renovate carries reviewed Objective-C evidence" -- commits what codex-build's
+  #       objc-refresh step carried, as the pins bot, onto the head that build ran on. No tracked-lock:
+  #       this repo tracks no Cargo.lock; Codex's is upstream's, inside the prepared source.
+  objc-refresh:
+    needs: [codex-build]
+    if: always()
+    permissions:
+      actions: read
+      contents: read
+    uses: Mavergreen/shipyard/.github/workflows/objc-refresh-commit.yml@v1
+    secrets:
+      PINS_BOT_PRIVATE_KEY: ${{ secrets.PINS_BOT_PRIVATE_KEY }}
 
   scan:
     needs: [codex-build]
