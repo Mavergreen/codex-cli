@@ -8,7 +8,7 @@
 #          ~/.local/share/codex-cli/codex-cli-<version>, current points at it, and ~/.local/bin/codex at
 #          current's launcher, which downloads Codex on first run. The older release is removed. Nothing
 #          outside the home directory changes, and the archive bundles what Codex requires.
-#          With --pkg it instead installs or updates rg, ed25519, computer-use-macosx and Codex CLI for
+#          With --pkg it instead installs or updates rg, ed25519, computer-use-macosx, agent-command-shims and Codex CLI for
 #          Mavericks as .pkg products, in that order, each from its repo's latest release, with sudo.
 #          AquaTransport is not a Mavergreen product: either way it checks for it first, and without a
 #          new enough one says where to get it and installs nothing. MAVERGREEN_RELEASES overrides the
@@ -88,7 +88,7 @@ install_pkg() {
   trap 'exit 143' TERM
 
   plan=""
-  for short in rg ed25519 computer-use-macosx codex-cli; do
+  for short in rg ed25519 computer-use-macosx agent-command-shims codex-cli; do
     url="$base/$short/releases/latest/download"
     sums="$tmp/$short.SHA256SUMS"
     curl -fsSL --proto-redir =https -o "$sums" "$url/SHA256SUMS" || die "$short: could not fetch $url/SHA256SUMS"

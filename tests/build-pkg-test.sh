@@ -31,12 +31,17 @@ chmod +x "$APP/Contents/MacOS/codex-cli-updater"
   -c "Add :SUFeedURL string $(sh "$PN" feed codex-cli)" -c 'Add :CFBundleExecutable string codex-cli-updater' \
   -c 'Add :CFBundlePackageType string APPL' "$APP/Contents/Info.plist" >/dev/null
 
-for s in rg ed25519 computer-use-macosx; do
+for s in rg:rg ed25519:ed25519 computer-use-macosx:computer-use-macosx agent-command-shims:sed; do
+  c=${s#*:}; s=${s%%:*}
   mkdir -p "$H/bundles/$s/bin"
   # platform: a script, not a host Mach-O: a modern host's binaries fail the archive's 10.9 pin
-  printf '#!/bin/sh\n' > "$H/bundles/$s/bin/$s"; chmod 755 "$H/bundles/$s/bin/$s"
+  printf '#!/bin/sh\n' > "$H/bundles/$s/bin/$c"; chmod 755 "$H/bundles/$s/bin/$c"
   : > "$H/bundles/$s/mavergreen.plist"
 done
+# as the real product's, env.sh names the pkg's bin as its default (INGREDIENTS.md's standalone-text)
+mkdir -p "$H/bundles/agent-command-shims/share/agent-command-shims"
+printf 'PATH="${AGENT_COMMAND_SHIMS_BIN:-/usr/local/mavergreen/agent-command-shims/bin}:$PATH"\n' \
+  > "$H/bundles/agent-command-shims/share/agent-command-shims/env.sh"
 # what fetch_product_tar.sh leaves beside an archive's tree
 : > "$H/bundles/computer-use-macosx/.mavergreen-archive-sha256"
 : > "$H/bundles/computer-use-macosx/.mavergreen-tree-verified"
@@ -59,6 +64,8 @@ SAT="$H/sa1/codex-cli-$V"
 h_assert_present "$SAT/libexec/codex-cli/bundled/rg/bin/rg" "the archive bundles rg"
 h_assert_present "$SAT/libexec/codex-cli/bundled/ed25519/bin/ed25519" "the archive bundles ed25519"
 h_assert_present "$SAT/libexec/codex-cli/bundled/computer-use-macosx/bin/computer-use-macosx" "the archive bundles computer-use-macosx"
+h_assert_present "$SAT/libexec/codex-cli/bundled/agent-command-shims/bin/sed" "the archive bundles Agent Command Shims"
+h_assert_present "$SAT/libexec/codex-cli/bundled/agent-command-shims/share/agent-command-shims/env.sh" "and its env.sh"
 h_assert_absent "$SAT/libexec/codex-cli/bundled/rg/mavergreen.plist" "a bundle comes without its manifest"
 h_assert_absent "$SAT/libexec/codex-cli/bundled/computer-use-macosx/.mavergreen-archive-sha256" "a bundle comes without the fetch's archive stamp"
 h_assert_absent "$SAT/libexec/codex-cli/bundled/computer-use-macosx/.mavergreen-tree-verified" "a bundle comes without the fetch's tree stamp"

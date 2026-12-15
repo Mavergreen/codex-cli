@@ -21,16 +21,18 @@ alone, so it is its own upstream, versioned by `UPSTREAM_VERSION` (the pkg's own
 `components/codex/min-pkg` is the oldest pkg (`YYYYMMDD.N`) the current source needs, or empty; each
 build records it in its channel metadata (see "A build that needs a newer pkg").
 
-`rg`, `ed25519` and `computer-use-macosx` are required at install and run time
+`rg`, `ed25519`, `computer-use-macosx` and `agent-command-shims` are required at install and run time
 (`tree/share/codex-cli/requires`, checked by the pkg's preinstall and by the launcher). The pkg does
 not ship them, and the standalone archive bundles them (see "Standalone archive"). The launcher
-hands Codex the computer-use-macosx MCP server (see "Computer use"). Each build's
+hands Codex the computer-use-macosx MCP server (see "Computer use") and its shell commands Agent
+Command Shims (see "Shell commands"). Each build's
 `codex-path/rg` is a two-line script that runs the rg Codex is handed in `CODEX_MAVERGREEN_RG` (the
 archive's own), else the `rg` package's `/usr/local/mavergreen/rg/bin/rg`. The installer checks
 each build's signature with the archive's `ed25519-verify`, else the `ed25519` product's beside its
 tree. What CI tests against is
 pinned all the same: the 10.9 smokes install, and `builds.yml` signs with, the releases named in
-`components/rg/version`, `components/ed25519/version` and `components/computer-use-macosx/version`, which shipyard's
+`components/rg/version`, `components/ed25519/version`, `components/computer-use-macosx/version` and
+`components/agent-command-shims/version`, which shipyard's
 `install-products.sh --fetch-to` fetches with their requires and checks against each release's `SHA256SUMS`, and Renovate's
 `github-releases` moves. The pins say
 what was tested, not what a user needs: `requires` asks for the packages, at any version.
@@ -133,7 +135,7 @@ hand-written. `VERSION` is the pkg's own `YYYYMMDD.N`. The tree is:
 | `bin/codex` | the launcher, a shell script, and the only file exported to `/usr/local/mavergreen/bin` |
 | `libexec/codex-cli/lib.sh`, `link.sh`, `mcp.sh` | the launcher's modules |
 | `libexec/codex-cli/install.sh` | the installer, derived from upstream's `install.sh` (see `PROVENANCE.md`) |
-| `share/codex-cli/requires` | `rg`, `ed25519` and `computer-use-macosx`, which the preinstall and the launcher require |
+| `share/codex-cli/requires` | `rg`, `ed25519`, `computer-use-macosx` and `agent-command-shims`, which the preinstall and the launcher require |
 | `share/codex-cli/version` | the release's `YYYYMMDD.N`, which the installer reads where there is no `mavergreen.plist` |
 | `share/codex-cli/ed25519_key.pub` | the family EdDSA public key, against which the installer checks each build's signature |
 | `share/doc/codex-cli/` | the repo's `README.md`, copied at package time as mavergreen-gh does, and the `LICENSE` and `NOTICE` of Codex, which the installer is derived from |
@@ -320,7 +322,7 @@ a Codex bump updates it here along with the DIGEST in `components/codex/version`
 
 ## Trust
 
-- trust: deviates: rustls WebSocket and OTLP paths skip the keychain (QUEUE NEW)
+- trust: deviates: QUEUE 286: rustls WebSocket and OTLP paths skip the keychain
 
 ## Conformance deviations
 
@@ -473,6 +475,25 @@ The server's guard against typing into the terminal hosting Codex finds that ter
 (`HOME`, `PATH`, `TERM` and a few more), so under Codex the guard never finds the terminal.
 computer-use-macosx is moving its detection to the process ancestry.
 
+## Shell commands
+
+Codex's agent writes GNU-style commands (`sed -i`, `head -n -1`, `timeout`, `realpath`) that 10.9
+refuses or answers differently. Every command it runs finds Agent Command Shims
+(Mavergreen/agent-command-shims) first, through the product's own `share/agent-command-shims/env.sh`,
+which every family agent sources: it puts `$AGENT_COMMAND_SHIMS_BIN` (else the pkg's
+`/usr/local/mavergreen/agent-command-shims/bin`) first on PATH, once. A launcher PATH would not do: on
+10.9 `/etc/zshenv` runs `path_helper` in every zsh, and `/etc/profile` in every login shell, which put
+`/usr/bin` back first, and the person's dotfiles run after them. Patch 0019 has Codex source the file
+named by `CODEX_SHELL_ENV_FILE` on the first line of each local command's script, after all of that,
+with or without a shell snapshot. The launcher points it at the pkg's `env.sh`; for the standalone
+archive, at a file of its own under `~/Library/Application Support/dev.mavergreen.codex-cli/shell-env/`
+that sets `AGENT_COMMAND_SHIMS_BIN` to the bundled bin and sources the bundled `env.sh` (both through
+install.sh's `current` link), so a `shell_environment_policy` that filters variables cannot lose it.
+A command the product adds reaches Codex with the product, with no codex-cli change.
+`tests/shims-path-test.sh` runs the pinned release's `env.sh` in each command shape under 10.9's real
+shells with dotfile PATH entries. Family design: mavergreen-claude-code
+`.superpowers/specs/2026-12-13-shims-product-design.md`.
+
 ## Standalone archive
 
 The release's primary form is `codex-cli-VERSION-macos-x86_64.tar.gz`, and the pkg is derived from it
@@ -494,7 +515,7 @@ A tree with `libexec/codex-cli/bundled` is the archive's, and in it:
 - the launcher meets each requirement with the bundled copy;
 - it links `~/.local/bin/codex` to itself;
 - it hands Codex `CODEX_MAVERGREEN_INSTALLER` (its own installer, which `codex update` and the
-  app-server daemon run, per patches 0011 to 0013) and `CODEX_MAVERGREEN_RG`.
+  app-server daemon run, per patches 0011 to 0013), `CODEX_MAVERGREEN_RG` and `CODEX_SHELL_ENV_FILE`.
 
 The installer names no install prefix. It finds its tree from its own path, or from
 `CODEX_MAVERGREEN_INSTALLER` when it is piped to `sh -s`. A build that needs a newer archive installs

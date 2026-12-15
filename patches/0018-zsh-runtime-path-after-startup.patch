@@ -1,0 +1,120 @@
+diff --git a/codex-rs/core/src/tools/runtimes/mod.rs b/codex-rs/core/src/tools/runtimes/mod.rs
+--- a/codex-rs/core/src/tools/runtimes/mod.rs
++++ b/codex-rs/core/src/tools/runtimes/mod.rs
+@@ -107,8 +107,17 @@
+         &self,
+         explicit_env_overrides: &HashMap<String, String>,
+     ) -> String {
++        self.shell_exports(explicit_env_overrides).join("\n")
++    }
++
++    /// The same exports on one line, to put in front of a script without moving its line numbers.
++    fn shell_exports_inline(&self, explicit_env_overrides: &HashMap<String, String>) -> String {
++        self.shell_exports(explicit_env_overrides).join("; ")
++    }
++
++    fn shell_exports(&self, explicit_env_overrides: &HashMap<String, String>) -> Vec<String> {
+         if explicit_env_overrides.contains_key("PATH") {
+-            return String::new();
++            return Vec::new();
+         }
+ 
+         self.entries
+@@ -120,8 +129,7 @@
+                     "if [ -n \"${{PATH:-}}\" ]; then export PATH='{entry}':\"$PATH\"; else export PATH='{entry}'; fi"
+                 )
+             })
+-            .collect::<Vec<_>>()
+-            .join("\n")
++            .collect()
+     }
+ }
+ 
+@@ -488,9 +496,23 @@
+         zsh_startup_exports,
+         outer_brokered_credential_exports,
+     ]);
++    // Zsh reads the global zshenv and $ZDOTDIR/.zshenv even for `-c`, and on Mac OS X 10.9 the global
++    // zshenv runs path_helper, which moves every entry already on PATH behind /usr/bin. The exports
++    // above run before that startup, so re-apply the runtime prepends inside the original zsh, after
++    // its startup, on the script's first line.
++    let runtime_path_prepend_inline = if original_shell_is_zsh {
++        runtime_path_prepends.shell_exports_inline(explicit_env_overrides)
++    } else {
++        String::new()
++    };
+     let run_original = if reuse_session_shell {
+         original_script
+     } else {
++        let original_script = if runtime_path_prepend_inline.is_empty() {
++            original_script
++        } else {
++            format!("{runtime_path_prepend_inline}; {original_script}")
++        };
+         let original_script = shell_single_quote(&original_script);
+         format!("exec '{original_shell}' {original_shell_flag} '{original_script}'{trailing_args}")
+     };
+diff --git a/codex-rs/core/src/tools/runtimes/mod_tests.rs b/codex-rs/core/src/tools/runtimes/mod_tests.rs
+--- a/codex-rs/core/src/tools/runtimes/mod_tests.rs
++++ b/codex-rs/core/src/tools/runtimes/mod_tests.rs
+@@ -1765,6 +1765,60 @@
+     Ok(())
+ }
+ 
++/// Zsh re-reads its zshenv files for `-c`; on Mac OS X 10.9 /etc/zshenv runs path_helper, which
++/// reorders PATH after the wrapper's exports. The runtime prepend must still come first.
++#[cfg(unix)]
++#[test]
++fn maybe_wrap_shell_lc_with_snapshot_keeps_runtime_path_prepend_after_zsh_startup()
++-> anyhow::Result<()> {
++    if !std::path::Path::new("/bin/zsh").exists() {
++        eprintln!("skipping: no /bin/zsh");
++        return Ok(());
++    }
++    let dir = tempdir()?;
++    let snapshot_path = dir.path().join("snapshot.sh");
++    std::fs::write(
++        &snapshot_path,
++        "# Snapshot file\nexport PATH='/snapshot/bin'\n",
++    )?;
++    let zdotdir = dir.path().join("zdot");
++    std::fs::create_dir(&zdotdir)?;
++    // as path_helper does: the startup files put their own entries ahead of whatever PATH holds
++    std::fs::write(zdotdir.join(".zshenv"), "export PATH=\"/startup/bin:$PATH\"\n")?;
++    let (session_shell, shell_snapshot) =
++        shell_with_snapshot(ShellType::Zsh, "/bin/zsh", snapshot_path.abs());
++    let command = vec![
++        "/bin/zsh".to_string(),
++        "-lc".to_string(),
++        "printf '%s' \"${PATH%%:*}\"".to_string(),
++    ];
++    let package_path_dir = dir.path().join("codex path");
++    let mut env = HashMap::from([("PATH".to_string(), "/worktree/bin".to_string())]);
++    let mut runtime_path_prepends = RuntimePathPrepends::default();
++    runtime_path_prepends.prepend(&mut env, package_path_dir.as_path());
++    let rewritten = maybe_wrap_shell_lc_with_snapshot(
++        &command,
++        &session_shell,
++        Some(&shell_snapshot),
++        &HashMap::new(),
++        &env,
++        &runtime_path_prepends,
++    );
++    let output = Command::new(&rewritten[0])
++        .args(&rewritten[1..])
++        .env("PATH", "/usr/bin:/bin")
++        .env("ZDOTDIR", &zdotdir)
++        .output()?;
++
++    assert!(output.status.success(), "command failed: {output:?}");
++    assert_eq!(
++        String::from_utf8_lossy(&output.stdout),
++        package_path_dir.display().to_string(),
++        "the runtime prepend should come first after zsh's startup files"
++    );
++    Ok(())
++}
++
+ #[cfg(unix)]
+ fn run_snapshot_path_probe_with_runtime_path_prepend(
+     explicit_env_overrides: HashMap<String, String>,

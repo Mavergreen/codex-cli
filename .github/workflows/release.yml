@@ -267,7 +267,8 @@ jobs:
           set -eu
           pin() { tr -d '[:space:]' < "components/$1/version"; }
           sh "$SHIPYARD_SCRIPTS/install-products.sh" --fetch-to deps \
-            "rg@$(pin rg)" "ed25519@$(pin ed25519)" "computer-use-macosx@$(pin computer-use-macosx)"
+            "rg@$(pin rg)" "ed25519@$(pin ed25519)" "computer-use-macosx@$(pin computer-use-macosx)" \
+            "agent-command-shims@$(pin agent-command-shims)"
       - uses: Mavergreen/mavericks-vm@v1
         with:
           image-key: ${{ secrets.MAVERICKS_VM_KEY }}
