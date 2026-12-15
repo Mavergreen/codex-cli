@@ -367,3 +367,15 @@ at the end says what each did and why it went.
   cannot drop it.
 - **When to reconsider:** when upstream offers a shell env file or startup hook (to be proposed
   upstream: this patch is written to be offered as is).
+
+## 0020-computer-use-config-default.patch
+
+- **What:** The launcher passes an executable computer-use server path through
+  `CODEX_MAVERGREEN_COMPUTER_USE`. Codex supplies it as a missing transport after merging
+  configuration layers. The build manifest lets the launcher use the original `-c` behavior
+  with older releases.
+- **Why:** The launcher-generated `-c` makes ordinary starts use embedded mode. The package default
+  can be read by a daemon launched through the wrapper. An explicit command or URL takes precedence,
+  and the server's other settings, including `enabled`, keep their configured values.
+- **When to reconsider:** When Codex offers a package-configurable default that can supply a
+  transport without interfering with an explicit transport choice.

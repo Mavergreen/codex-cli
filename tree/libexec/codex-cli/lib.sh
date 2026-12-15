@@ -45,6 +45,15 @@ cx_has_required() {
   [ -d "$CX_BUNDLED/$1" ] || [ -f "$CX_MG/$1/mavergreen.plist" ]
 }
 
+cx_tree_for_child() {
+  _cx_c="$(dirname "$CX_TREE")/current"
+  if [ "$(readlink "$_cx_c" 2>/dev/null || :)" = "$(basename "$CX_TREE")" ]; then
+    printf '%s\n' "$_cx_c"
+  else
+    printf '%s\n' "$CX_TREE"
+  fi
+}
+
 # Codex runs the installer and rg it is handed (patches 0011 and 0012); the archive hands it its own,
 # and the pkg leaves Codex the installed products' defaults
 cx_export_standalone() {
@@ -69,9 +78,7 @@ cx_export_shell_env() {
     export CODEX_SHELL_ENV_FILE
     return 0
   fi
-  _cx_t="$CX_TREE"
-  _cx_c="$(dirname "$CX_TREE")/current"
-  [ "$(readlink "$_cx_c" 2>/dev/null || :)" = "$(basename "$CX_TREE")" ] && _cx_t="$_cx_c"
+  _cx_t="$(cx_tree_for_child)"
   _cx_s="$_cx_t/libexec/codex-cli/bundled/agent-command-shims"
   _cx_f="$CX_STATE/shell-env/$(printf '%s' "$_cx_t" | cksum | cut -d' ' -f1).sh"
   _cx_want="$(printf "AGENT_COMMAND_SHIMS_BIN=%s; export AGENT_COMMAND_SHIMS_BIN\n. %s\n" \
@@ -100,9 +107,10 @@ cx_sh_quote() {
 # prints the user's Codex only when its current release is a Mavergreen build; OpenAI's own build
 # under the same root would not run on this system
 cx_runnable() {
-  [ -f "$CX_ROOT/current/bin/codex" ] && [ -x "$CX_ROOT/current/bin/codex" ] || return 1
-  grep -q '"mavergreenBuild"' "$CX_ROOT/current/codex-package.json" 2>/dev/null || return 1
-  printf '%s\n' "$CX_ROOT/current/bin/codex"
+  _cx_release="$(CDPATH= cd -P "$CX_ROOT/current" 2>/dev/null && pwd -P)" || return 1
+  [ -f "$_cx_release/bin/codex" ] && [ -x "$_cx_release/bin/codex" ] || return 1
+  grep -q '"mavergreenBuild"' "$_cx_release/codex-package.json" 2>/dev/null || return 1
+  printf '%s\n' "$_cx_release/bin/codex"
 }
 
 # the installer takes its own lock, so launches that seed together serialize and the later ones find the build in place;

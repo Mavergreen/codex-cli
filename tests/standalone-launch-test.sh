@@ -10,6 +10,7 @@ set -eu
 . "$(dirname "$0")/lib/harness.sh"
 . "$(dirname "$0")/lib/fixtures.sh"
 h_setup
+unset AGENT_COMMAND_SHIMS_BIN CODEX_SHELL_ENV_FILE
 CV=$(sh "$H_REPO/build/codex-pin.sh" version)
 A=$CV-mavericks.1
 B=$CV-mavericks.2
@@ -51,7 +52,12 @@ h_assert_eq "fake codex $A $CU again" "$(cat "$H/out")" "the link execs the inst
 
 R="$(cd -P "$S/current" && pwd)"
 mv "$R/bin/codex" "$R/bin/codex.real"
-printf '#!/bin/sh\nprintf "%%s\\n" "$CODEX_MAVERGREEN_INSTALLER" "$CODEX_MAVERGREEN_RG" "${AGENT_COMMAND_SHIMS_BIN-unset}" "${CODEX_SHELL_ENV_FILE-unset}"\n' > "$R/bin/codex"
+printf 'computer_use_config_default=1\n' >> "$R/build-manifest"
+cat > "$R/bin/codex" <<'CODEX'
+#!/bin/sh
+printf '%s\n' "$CODEX_MAVERGREEN_INSTALLER" "$CODEX_MAVERGREEN_RG" "${AGENT_COMMAND_SHIMS_BIN-unset}" \
+  "${CODEX_SHELL_ENV_FILE-unset}" "${CODEX_MAVERGREEN_COMPUTER_USE-unset}"
+CODEX
 chmod 0755 "$R/bin/codex"
 # spec: patches/0019-shell-env-file.patch -- each command sources CODEX_SHELL_ENV_FILE; Agent Command
 #       Shims' env.sh reads AGENT_COMMAND_SHIMS_BIN. The archive's env file sets that itself, so a
@@ -61,18 +67,19 @@ mkdir -p "$XS/share/agent-command-shims"
 printf 'PATH="${AGENT_COMMAND_SHIMS_BIN:-/usr/local/mavergreen/agent-command-shims/bin}:$PATH"\n' > "$XS/share/agent-command-shims/env.sh"
 # first PATH entry of a bare shell, as a filtering policy leaves it, after sourcing FILE
 first() { env -i PATH=/usr/bin:/bin /bin/sh -c '. "$1"; printf "%s\n" "${PATH%%:*}"' sh "$1"; }
-run env -u AGENT_COMMAND_SHIMS_BIN -u CODEX_SHELL_ENV_FILE "$D/bin/codex"
+run "$D/bin/codex"
 h_assert_eq "$D/libexec/codex-cli/install.sh
 $X/rg/bin/rg
 unset" "$(sed -n 1,3p "$H/out")" "Codex is handed the archive's installer and rg, and no shims variable"
 EF="$(sed -n 4p "$H/out")"
 h_assert_contains "$EF" "$HOME/Library/Application Support/dev.mavergreen.codex-cli/" "the archive's env file is the launcher's own"
 h_assert_eq "$XS/bin" "$(first "$EF")" "the archive's env file puts the bundled shims first, with nothing inherited"
+h_assert_eq "$X/computer-use-macosx/bin/computer-use-macosx" "$(sed -n 5p "$H/out")" "the archive provides its own computer-use server"
 
 # a state folder it cannot write leaves Codex the bundled env.sh, with the bin in its environment
 mv "$HOME/Library/Application Support/dev.mavergreen.codex-cli/shell-env" "$H/shell-env-aside"
 : > "$HOME/Library/Application Support/dev.mavergreen.codex-cli/shell-env"
-run env -u AGENT_COMMAND_SHIMS_BIN -u CODEX_SHELL_ENV_FILE "$D/bin/codex"
+run "$D/bin/codex"
 h_assert_eq 0 "$rc" "Codex still runs ($(cat "$H/err"))"
 h_assert_eq "$XS/bin
 $XS/share/agent-command-shims/env.sh" "$(sed -n 3,4p "$H/out")" "without its own env file, the launcher hands Codex the bundled bin and env.sh"
@@ -83,16 +90,18 @@ mv "$H/shell-env-aside" "$HOME/Library/Application Support/dev.mavergreen.codex-
 # versioned tree leaves a running Codex's shims in place
 ln -s "$(basename "$D")" "$(dirname "$D")/current"
 C="$(dirname "$D")/current/libexec/codex-cli/bundled/agent-command-shims"
-run env -u AGENT_COMMAND_SHIMS_BIN -u CODEX_SHELL_ENV_FILE "$D/bin/codex"
+run "$D/bin/codex"
 h_assert_eq "$C/bin" "$(first "$(sed -n 4p "$H/out")")" "beside a current link to it, the shims are named through current"
 h_assert_contains "$(cat "$(sed -n 4p "$H/out")")" "'$C/share/agent-command-shims/env.sh'" "and so is env.sh"
+h_assert_eq "$(dirname "$D")/current/libexec/codex-cli/bundled/computer-use-macosx/bin/computer-use-macosx" \
+  "$(sed -n 5p "$H/out")" "a daemon can keep using the bundled computer-use server through current"
 rm "$(dirname "$D")/current"
 
 # an archive tree without the bundle, beside an installed shims product, uses that product's env.sh
 mv "$XS" "$H/shims-aside"
 mkdir -p "$(dirname "$D")/agent-command-shims"
 : > "$(dirname "$D")/agent-command-shims/mavergreen.plist"
-run env -u AGENT_COMMAND_SHIMS_BIN -u CODEX_SHELL_ENV_FILE "$D/bin/codex"
+run "$D/bin/codex"
 h_assert_eq 0 "$rc" "the installed shims product meets the requirement ($(cat "$H/err"))"
 h_assert_eq "unset
 $(dirname "$D")/agent-command-shims/share/agent-command-shims/env.sh" "$(sed -n 3,4p "$H/out")" "no bundled shims: the product's env.sh, with its own default bin"

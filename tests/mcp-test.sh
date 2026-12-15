@@ -1,9 +1,8 @@
 #!/bin/sh
 # platform: macOS-only -- drives the launcher with 10.9's tar, curl, shasum and PlistBuddy
 #   usage: sh tests/mcp-test.sh
-#          The launcher hands Codex the installed computer-use-macosx MCP server as a -c override,
-#          unless the user's config.toml gives that server its own command or url, and only while the
-#          product is installed. It writes nothing to the user's config.
+#          Check delivery of the installed computer-use-macosx executable to current and legacy
+#          builds, including unchanged arguments on current builds and no writes to user config.
 set -eu
 . "$(dirname "$0")/lib/harness.sh"
 . "$(dirname "$0")/lib/fixtures.sh"
@@ -89,6 +88,30 @@ chmod 0644 "$CU_BIN"
 launch a
 h_assert_eq "fake codex $A a" "$(cat "$H/out")" "a computer-use-macosx that cannot run is not handed to Codex"
 chmod 0755 "$CU_BIN"
+
+R="$HOME/.codex/packages/standalone/current"
+printf 'computer_use_config_default=1\n' >> "$R/build-manifest"
+cat > "$R/bin/codex" <<'CODEX'
+#!/bin/sh
+printf 'computer-use=%s\n' "${CODEX_MAVERGREEN_COMPUTER_USE-unset}"
+printf '<%s>\n' "$@"
+CODEX
+printf '[mcp_servers.computer-use-macosx]\nurl = "http://localhost:1"\n' > "$CFG"
+before="$(cat "$CFG")"
+launch app-server daemon start
+h_assert_eq "computer-use=$CU_BIN
+<app-server>
+<daemon>
+<start>" "$(cat "$H/out")" "the daemon receives the default command with its original arguments"
+launch -c 'mcp_servers.computer-use-macosx.command="/mine"'
+h_assert_eq "computer-use=$CU_BIN
+<-c>
+<mcp_servers.computer-use-macosx.command=\"/mine\">" "$(cat "$H/out")" "an explicit override is forwarded verbatim"
+h_assert_eq "$before" "$(cat "$CFG")" "the launcher does not edit the explicit URL"
+chmod 0644 "$CU_BIN"
+launch again
+h_assert_eq "computer-use=unset
+<again>" "$(cat "$H/out")" "an unavailable server is omitted"
 
 . "$T/libexec/codex-cli/mcp.sh"
 h_assert_eq '"/a b/q\"x\\y"' "$(cx_toml_string '/a b/q"x\y')" "a path is quoted as a TOML basic string, its quotes and backslashes escaped"

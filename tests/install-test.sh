@@ -77,6 +77,12 @@ h_assert_eq 0 "$rc" "installing the current build again exits 0"
 h_assert_eq "$S/releases/$A-$RT" "$(cur)" "current is unchanged"
 h_assert_contains "$out" "already installed" "the output names it as already installed"
 
+# The launcher uses build-manifest to choose how to register computer use.
+rm "$S/current/build-manifest"
+run --release $A
+h_assert_eq 0 "$rc" "a release missing its build manifest is repaired ($out)"
+h_assert_present "$S/current/build-manifest" "the repair restores launcher capability metadata"
+
 # a signature that does not verify
 before="$(releases)"
 printf 'bad\n' > "$H/channel/latest.json.sig"

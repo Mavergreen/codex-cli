@@ -1,0 +1,91 @@
+diff --git a/codex-rs/config/src/state.rs b/codex-rs/config/src/state.rs
+--- a/codex-rs/config/src/state.rs
++++ b/codex-rs/config/src/state.rs
+@@ -822,6 +822,10 @@
+                 definitions,
+             );
+         }
++        #[cfg(target_os = "macos")]
++        if let Some(command) = mavergreen_computer_use_command() {
++            apply_mavergreen_computer_use_default(&mut merged, command);
++        }
+         merged
+     }
+
+@@ -986,6 +990,39 @@
+     Ok(())
+ }
+
++// The launcher selects the installed or bundled server and checks that it is executable.
++#[cfg(target_os = "macos")]
++fn mavergreen_computer_use_command() -> Option<String> {
++    let command = std::env::var("CODEX_MAVERGREEN_COMPUTER_USE").ok()?;
++    let path = Path::new(&command);
++    (path.is_absolute() && path.is_file()).then_some(command)
++}
++
++// Supply a fallback transport after layer merging, when all configured transports are visible.
++#[cfg(any(target_os = "macos", test))]
++fn apply_mavergreen_computer_use_default(config: &mut TomlValue, command: String) {
++    let Some(config) = config.as_table_mut() else {
++        return;
++    };
++    let Some(servers) = config
++        .entry("mcp_servers")
++        .or_insert_with(|| TomlValue::Table(toml::map::Map::new()))
++        .as_table_mut()
++    else {
++        return;
++    };
++    let Some(server) = servers
++        .entry("computer-use-macosx")
++        .or_insert_with(|| TomlValue::Table(toml::map::Map::new()))
++        .as_table_mut()
++    else {
++        return;
++    };
++    if !server.contains_key("command") && !server.contains_key("url") {
++        server.insert("command".to_string(), TomlValue::String(command));
++    }
++}
++
+ #[cfg(test)]
+ #[path = "state_tests.rs"]
+ mod tests;
+diff --git a/codex-rs/config/src/state_tests.rs b/codex-rs/config/src/state_tests.rs
+--- a/codex-rs/config/src/state_tests.rs
++++ b/codex-rs/config/src/state_tests.rs
+@@ -424,3 +424,33 @@
+         Some("on-request")
+     );
+ }
++
++#[test]
++fn mavergreen_computer_use_fills_in_only_a_missing_transport() {
++    let server_name = "computer-use-macosx";
++    let command = "/usr/local/mavergreen/computer use";
++    for (config, expected_command) in [
++        ("", Some(command)),
++        ("enabled = false", Some(command)),
++        (r#"command = "/bin/custom""#, Some("/bin/custom")),
++        (r#"url = "http://localhost:9888/mcp""#, None),
++    ] {
++        let config = if config.is_empty() {
++            String::new()
++        } else {
++            format!("[mcp_servers.{server_name}]\n{config}")
++        };
++        let mut merged: toml::Value = toml::from_str(&config).expect("valid TOML");
++        super::apply_mavergreen_computer_use_default(&mut merged, command.to_string());
++        let server = &merged["mcp_servers"][server_name];
++        assert_eq!(
++            server.get("command").and_then(toml::Value::as_str),
++            expected_command
++        );
++        let server: crate::McpServerConfig = server
++            .clone()
++            .try_into()
++            .expect("the resulting MCP server has a valid transport");
++        assert_eq!(server.enabled, !config.contains("enabled = false"));
++    }
++}

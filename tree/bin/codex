@@ -41,8 +41,14 @@ if ! P="$(cx_runnable)"; then
   P="$(cx_runnable)" || cx_die "the installed Codex is not a Mavergreen build ($CX_ROOT/current)"
 fi
 
-if _cx_cu="$(cx_computer_use_server)"; then
-  set -- -c "mcp_servers.computer-use-macosx.command=$(cx_toml_string "$_cx_cu")" "$@"
+unset CODEX_MAVERGREEN_COMPUTER_USE
+if _cx_cu="$(cx_computer_use_server_path)"; then
+  if grep -qx 'computer_use_config_default=1' "${P%/bin/codex}/build-manifest" 2>/dev/null; then
+    CODEX_MAVERGREEN_COMPUTER_USE="$_cx_cu"
+    export CODEX_MAVERGREEN_COMPUTER_USE
+  elif ! cx_config_sets_server "$CX_HOME/config.toml" computer-use-macosx; then
+    set -- -c "mcp_servers.computer-use-macosx.command=$(cx_toml_string "$_cx_cu")" "$@"
+  fi
 fi
 
 exec "$P" "$@"

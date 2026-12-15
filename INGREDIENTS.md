@@ -452,23 +452,17 @@ unmeasured, and measuring it is shipyard's.
 
 ## Computer use
 
-Installing codex-cli gives Codex the computer-use-macosx MCP server, as installing claude-code gives
-Claude Code. The launcher (`libexec/codex-cli/mcp.sh`) puts
-`-c mcp_servers.computer-use-macosx.command="<server>"` in front of Codex's arguments on every run,
-as claude-code's launcher passes `--mcp-config`. The server is the archive's bundled copy, or else the
-installed product's `bin/computer-use-macosx`, and is passed only while it is executable. Nothing is
-written to the user's config, so uninstalling leaves no entry behind. The maintainer chose this over
-Pi's way, which writes the entry into the user's `mcp.json` once (2026-12-08).
+The launcher passes the executable computer-use-macosx path to Codex and to daemons it starts.
+It uses the archive's bundled copy or the installed product's `bin/computer-use-macosx`. Patch
+0020 supplies the command when the effective configuration has no command or URL for that server.
+An explicit transport wins, and `enabled = false` turns the server off. This uses Codex's normal
+config merge and leaves the user's config file untouched.
 
-- A user entry under that name that sets its own `command` or `url`, in
-  `${CODEX_HOME:-~/.codex}/config.toml`, wins: the launcher passes nothing. Any TOML spelling counts:
-  a `[mcp_servers.computer-use-macosx]` table, dotted keys, or an inline table.
-- `enabled = false` in that entry turns the server off; Codex merges the launcher's `command` into it.
-- Only the user's `config.toml` is read: a profile or project `.codex/config.toml` that sets the
-  server's command is overridden, since `-c` outranks every file.
-- Revisit when Codex reads its packaged-defaults layer (`packaged_defaults_path`, below the system
-  config in precedence) from a file a package can name, which would let a user's entry win field by
-  field with no reading of their config.
+The launcher checks the selected release's `build-manifest` for `computer_use_config_default=1`.
+Older builds still receive the original `-c` integration and use embedded mode when the launcher
+adds that override. With a compatible build, the launcher forwards the user's arguments as given.
+A daemon launched before the change needs a restart with a compatible daemon build to receive the
+computer-use default.
 
 The server's guard against typing into the terminal hosting Codex finds that terminal only from
 `__CFBundleIdentifier` or `TERM_PROGRAM`. Codex starts MCP servers with an allowlisted environment

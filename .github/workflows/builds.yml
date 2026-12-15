@@ -546,6 +546,11 @@ jobs:
             v="$("$codex" --version)"
             [ "$v" = "codex-cli $CX_CODEX" ] || { echo "codex --version printed '$v', not 'codex-cli $CX_CODEX'"; exit 1; }
             selected "$CX_ID"
+            out="$("$codex" mcp get computer-use-macosx --json)"
+            case "$out" in
+              *'"command": "/usr/local/mavergreen/computer-use-macosx/bin/computer-use-macosx"'*) ;;
+              *) echo "the installed computer-use server is absent from the effective config"; exit 1 ;;
+            esac
             "$codex" --help >/dev/null
             "$std/current/bin/codex-code-mode-host" --help >/dev/null
             [ ! -e /usr/local/mavergreen/bin/codex-code-mode-host ] || { echo "the host must not be exported"; exit 1; }

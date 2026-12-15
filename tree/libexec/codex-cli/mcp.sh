@@ -1,26 +1,22 @@
 #!/bin/sh
 # platform: macOS-only -- the launcher exists to run Codex on Mac OS X 10.9
 
-# spec: INGREDIENTS.md "Computer use" -- installing codex-cli gives Codex the computer-use-macosx MCP
-#       server as a -c override on every launch, as claude-code passes --mcp-config: nothing is written
-#       to the user's config, so uninstalling leaves nothing behind. A user entry that sets the
-#       server's own command or url wins; `enabled = false` in the user's entry turns it off.
-cx_computer_use_server() {
+# spec: INGREDIENTS.md "Computer use" -- use the installed server, or the copy bundled in the archive.
+# Name the bundled copy through current when the archive was installed that way, so a daemon's
+# command path survives replacement of the archive.
+cx_computer_use_server_path() {
   if [ -d "$CX_BUNDLED/computer-use-macosx" ]; then
-    _cx_cu="$CX_BUNDLED/computer-use-macosx/bin/computer-use-macosx"
+    _cx_cu="$(cx_tree_for_child)/libexec/codex-cli/bundled/computer-use-macosx/bin/computer-use-macosx"
   else
     _cx_cu="$CX_MG/computer-use-macosx/bin/computer-use-macosx"
   fi
-  [ -x "$_cx_cu" ] || return 1
-  if [ -f "$CX_HOME/config.toml" ] && cx_config_sets_server "$CX_HOME/config.toml" computer-use-macosx; then
-    return 1
-  fi
+  [ -f "$_cx_cu" ] && [ -x "$_cx_cu" ] || return 1
   printf '%s\n' "$_cx_cu"
 }
 
-# succeeds when FILE gives mcp_servers.NAME a command or url, in any of TOML's spellings: a
-# [mcp_servers.NAME] table, dotted keys, or an inline table; quotes and spaces around key parts are ignored
+# Older builds still take a CLI override. Skip it if FILE gives the server a command or URL.
 cx_config_sets_server() {
+  [ -f "$1" ] || return 1
   awk -v want="mcp_servers.$2" '
     function norm(s) { gsub(/["\047[:space:]]/, "", s); return s }
     /^[[:space:]]*\[\[/ { table = "-"; next }

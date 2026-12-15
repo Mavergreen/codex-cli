@@ -706,6 +706,9 @@ release_dir_is_complete() {
   case "$layout" in
     package)
       [ -f "$release_dir/codex-package.json" ] &&
+        [ -f "$release_dir/build-manifest" ] &&
+        [ -r "$release_dir/build-manifest" ] &&
+        [ -s "$release_dir/build-manifest" ] &&
         [ -x "$release_dir/bin/codex" ] &&
         [ -x "$release_dir/bin/codex-code-mode-host" ] &&
         [ -x "$release_dir/codex" ] &&
