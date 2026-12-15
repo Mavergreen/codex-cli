@@ -319,7 +319,7 @@ a Codex bump updates it here along with the DIGEST in `components/codex/version`
 
 ## Trust
 
-- trust: deviates: rustls WebSocket and OTLP paths skip the keychain (QUEUE NEW)
+- trust: deviates: QUEUE 286: rustls WebSocket and OTLP paths skip the keychain
 
 ## Conformance deviations
 
