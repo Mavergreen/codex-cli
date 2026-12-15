@@ -5,7 +5,7 @@ pinned in `components/codex/version`. Each patch also applies on its own to that
 --check` runs on all of them before any is applied. A new patch is added only for an
 incompatibility measured on Mac OS X 10.9, or to make Codex update from this product's own builds
 rather than OpenAI's. Patches 0004 to 0007 are Wowfunhappy's; `PROVENANCE.md` says where each came
-from. 0008, 0009 and 0011 to 0018 are this product's own. 0001, 0002, 0003 and 0010 are removed,
+from. 0008, 0009 and 0011 to 0019 are this product's own. 0001, 0002, 0003 and 0010 are removed,
 and their numbers are not reused: "Removed patches"
 at the end says what each did and why it went.
 
@@ -344,5 +344,26 @@ at the end says what each did and why it went.
   (to be reported upstream), or when `login_shell_package_path` replaces this path and moves an
   already-present entry to the front.
 - **Not covered:** a command run without a snapshot (snapshot failed, or turned off) still loses
-  `codex-path` to path_helper.
+  `codex-path` to path_helper. Agent Command Shims do not depend on this patch (see 0019).
 
+## 0019-shell-env-file.patch
+
+- **What:** `codex-rs/core/src/tools/runtimes/mod.rs` gains `source_shell_env_file`: when Codex's own
+  environment names a file in `CODEX_SHELL_ENV_FILE`, a `sh`, `bash` or `zsh` `-c`/`-lc` command's
+  script gains `if [ -r 'FILE' ]; then . 'FILE'; fi; ` on its first line. `unified_exec.rs` (the
+  agent's commands, local only) and `tasks/user_shell.rs` (the person's `!` commands) apply it before
+  snapshot wrapping, so it runs inside the original shell. Codex's tests check the prefix and quoting,
+  and run real bash `-lc` and snapshot-wrapped zsh whose startup files put their own entry first.
+- **Why:** Codex has no point where a file of the person's or a product's choosing runs after the
+  command shell's startup files (Claude Code has `CLAUDE_ENV_FILE`). On 10.9, `/etc/zshenv` (every
+  zsh) and `/etc/profile` (every login shell) run `path_helper`, which moves every inherited PATH
+  entry behind `/usr/bin`, so a launcher's PATH cannot put Agent Command Shims first. The family's
+  answer is the product's own `env.sh`, sourced by each agent after startup (INGREDIENTS.md "Shell
+  commands"); this is Codex's place to source it. Measured on 10.9 (2026-12-14, `tests/shims-path-test.sh`):
+  without it, a dotfile's `sed` wins in every shape Codex runs.
+- **Invariant kept:** unset or empty, nothing changes; the source shares the script's first line, so its
+  line numbers do not move; a missing file is skipped; remote environments, other shells and other
+  flags are unchanged; the variable is read from Codex's process, so `shell_environment_policy`
+  cannot drop it.
+- **When to reconsider:** when upstream offers a shell env file or startup hook (to be proposed
+  upstream: this patch is written to be offered as is).

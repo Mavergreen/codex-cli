@@ -1,0 +1,171 @@
+diff --git a/codex-rs/core/src/tools/runtimes/mod.rs b/codex-rs/core/src/tools/runtimes/mod.rs
+--- a/codex-rs/core/src/tools/runtimes/mod.rs
++++ b/codex-rs/core/src/tools/runtimes/mod.rs
+@@ -254,6 +254,40 @@
+     }
+ }
+ 
++/// Names a POSIX shell file that each local command sources first, after its shell's startup files.
++/// On Mac OS X, zsh's `/etc/zshenv` and a login shell's `/etc/profile` run `path_helper`, which moves
++/// every inherited PATH entry behind `/usr/bin`, and a person's dotfiles run after that; a file sourced
++/// inside the command's own script runs after all of them, so the PATH order it sets is the one the
++/// command sees. Read from Codex's own environment, so `shell_environment_policy` cannot filter it.
++pub(crate) const CODEX_SHELL_ENV_FILE_ENV_VAR: &str = "CODEX_SHELL_ENV_FILE";
++
++/// Puts `if [ -r FILE ]; then . FILE; fi; ` in front of a `sh`, `bash` or `zsh` `-c`/`-lc` script, where
++/// FILE is `CODEX_SHELL_ENV_FILE`. Any other command, or an unset or empty variable, is unchanged.
++/// Call it before snapshot wrapping, so the source runs inside the original shell.
++pub(crate) fn source_shell_env_file(command: &[String]) -> Vec<String> {
++    let file = std::env::var(CODEX_SHELL_ENV_FILE_ENV_VAR).ok();
++    with_shell_env_file(command, file.as_deref())
++}
++
++fn with_shell_env_file(command: &[String], file: Option<&str>) -> Vec<String> {
++    let Some(file) = file.filter(|file| !file.is_empty()) else {
++        return command.to_vec();
++    };
++    if cfg!(windows) || command.len() < 3 || !matches!(command[1].as_str(), "-c" | "-lc") {
++        return command.to_vec();
++    }
++    if !matches!(
++        codex_shell_command::shell_detect::detect_shell_type(&command[0]),
++        Some(ShellType::Sh | ShellType::Bash | ShellType::Zsh)
++    ) {
++        return command.to_vec();
++    }
++    let file = shell_single_quote(file);
++    let mut command = command.to_vec();
++    command[2] = format!("if [ -r '{file}' ]; then . '{file}'; fi; {}", command[2]);
++    command
++}
++
+ /// POSIX-only helper: for commands produced by `Shell::derive_exec_args`
+ /// for Bash/Zsh/sh of the form `[shell_path, "-lc", "<script>"]` or brokered
+ /// `[shell_path, "-c", "<script>"]`, and
+diff --git a/codex-rs/core/src/tools/runtimes/mod_tests.rs b/codex-rs/core/src/tools/runtimes/mod_tests.rs
+--- a/codex-rs/core/src/tools/runtimes/mod_tests.rs
++++ b/codex-rs/core/src/tools/runtimes/mod_tests.rs
+@@ -2013,3 +2013,83 @@
+         "protected command unexpectedly ran"
+     );
+ }
++
++#[test]
++fn with_shell_env_file_sources_the_file_first_in_posix_shells() {
++    let command = |shell: &str, flag: &str| {
++        vec![shell.to_string(), flag.to_string(), "echo hi".to_string()]
++    };
++    for shell in ["/bin/sh", "/bin/bash", "/bin/zsh"] {
++        for flag in ["-c", "-lc"] {
++            assert_eq!(
++                with_shell_env_file(&command(shell, flag), Some("/x/it's env.sh"))[2],
++                "if [ -r '/x/it'\"'\"'s env.sh' ]; then . '/x/it'\"'\"'s env.sh'; fi; echo hi"
++            );
++        }
++    }
++    for unchanged in [
++        with_shell_env_file(&command("/bin/zsh", "-lc"), None),
++        with_shell_env_file(&command("/bin/zsh", "-lc"), Some("")),
++        with_shell_env_file(&command("/usr/bin/fish", "-c"), Some("/x/env.sh")),
++        with_shell_env_file(&command("/bin/zsh", "-i"), Some("/x/env.sh")),
++        with_shell_env_file(&["/bin/zsh".to_string(), "-lc".to_string()], Some("/x/env.sh")),
++    ] {
++        assert!(unchanged.len() < 3 || !unchanged[2].starts_with("if [ -r"), "{unchanged:?}");
++    }
++}
++
++/// The env file's PATH order survives zsh's startup files on the snapshot path (the default) and a
++/// login shell's on the plain path.
++#[cfg(unix)]
++#[test]
++fn shell_env_file_runs_after_shell_startup_with_and_without_snapshot() -> anyhow::Result<()> {
++    let dir = tempdir()?;
++    let env_file = dir.path().join("env.sh");
++    std::fs::write(&env_file, "PATH=\"/shims/bin:$PATH\"\n")?;
++    let env_file = env_file.display().to_string();
++    let probe = "printf '%s' \"${PATH%%:*}\"".to_string();
++    let startup = dir.path().join("home");
++    std::fs::create_dir(&startup)?;
++    for name in [".zshenv", ".bash_profile", ".profile"] {
++        std::fs::write(startup.join(name), "export PATH=\"/startup/bin:$PATH\"\n")?;
++    }
++    let run = |command: &[String]| -> anyhow::Result<String> {
++        let output = Command::new(&command[0])
++            .args(&command[1..])
++            .env("PATH", "/usr/bin:/bin")
++            .env("HOME", &startup)
++            .env("ZDOTDIR", &startup)
++            .output()?;
++        assert!(output.status.success(), "command failed: {output:?}");
++        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
++    };
++
++    if std::path::Path::new("/bin/bash").exists() {
++        let plain = vec!["/bin/bash".to_string(), "-lc".to_string(), probe.clone()];
++        assert_eq!(run(&plain)?, "/startup/bin", "the startup file wins without the env file");
++        assert_eq!(run(&with_shell_env_file(&plain, Some(&env_file)))?, "/shims/bin");
++    } else {
++        eprintln!("skipping the bash case: no /bin/bash");
++    }
++
++    if std::path::Path::new("/bin/zsh").exists() {
++        let snapshot_path = dir.path().join("snapshot.sh");
++        std::fs::write(&snapshot_path, "# Snapshot file\n")?;
++        let (session_shell, shell_snapshot) =
++            shell_with_snapshot(ShellType::Zsh, "/bin/zsh", snapshot_path.abs());
++        let command = vec!["/bin/zsh".to_string(), "-lc".to_string(), probe];
++        let wrapped = maybe_wrap_shell_lc_with_snapshot(
++            &with_shell_env_file(&command, Some(&env_file)),
++            &session_shell,
++            Some(&shell_snapshot),
++            &HashMap::new(),
++            &HashMap::new(),
++            &RuntimePathPrepends::default(),
++        );
++        assert_ne!(wrapped[2], command[2], "the command should be snapshot-wrapped");
++        assert_eq!(run(&wrapped)?, "/shims/bin");
++    } else {
++        eprintln!("skipping the zsh case: no /bin/zsh");
++    }
++    Ok(())
++}
+diff --git a/codex-rs/core/src/tools/runtimes/unified_exec.rs b/codex-rs/core/src/tools/runtimes/unified_exec.rs
+--- a/codex-rs/core/src/tools/runtimes/unified_exec.rs
++++ b/codex-rs/core/src/tools/runtimes/unified_exec.rs
+@@ -25,6 +25,7 @@
+ use crate::tools::runtimes::RuntimePathPrepends;
+ use crate::tools::runtimes::exec_env_for_sandbox_permissions;
+ use crate::tools::runtimes::maybe_wrap_shell_lc_with_snapshot;
++use crate::tools::runtimes::source_shell_env_file;
+ use crate::tools::runtimes::prepare_powershell_command_for_windows_sandbox;
+ use crate::tools::sandboxing::Approvable;
+ use crate::tools::sandboxing::ApprovalAction;
+@@ -473,6 +474,7 @@
+         }
+         let mut snapshot_used = false;
+         if !environment_is_remote {
++            command = source_shell_env_file(&command);
+             let wrapped = maybe_wrap_shell_lc_with_snapshot(
+                 &command,
+                 shell,
+diff --git a/codex-rs/core/src/tasks/user_shell.rs b/codex-rs/core/src/tasks/user_shell.rs
+--- a/codex-rs/core/src/tasks/user_shell.rs
++++ b/codex-rs/core/src/tasks/user_shell.rs
+@@ -25,6 +25,8 @@
+ #[cfg(unix)]
+ use crate::tools::runtimes::apply_package_path_prepend;
+ use crate::tools::runtimes::maybe_wrap_shell_lc_with_snapshot;
++#[cfg(unix)]
++use crate::tools::runtimes::source_shell_env_file;
+ use crate::tools::runtimes::strip_managed_proxy_env;
+ use crate::user_shell_command::user_shell_command_record_item;
+ use codex_protocol::exec_output::ExecToolCallOutput;
+@@ -417,7 +419,7 @@
+     let mut runtime_path_prepends = RuntimePathPrepends::default();
+     prepend_runtime_path(exec_env_map, &mut runtime_path_prepends);
+     maybe_wrap_shell_lc_with_snapshot(
+-        display_command,
++        &source_shell_env_file(display_command),
+         shell,
+         shell_snapshot,
+         &explicit_env_overrides,
