@@ -97,7 +97,7 @@ a_contains "$(cat "$pre")" "needs agent-command-shims 20261214.2 or newer" "the 
 B="$T/x/mavergreen-base.pkg"
 a_file_exists "the product archive carries the mavergreen base component" "$B/Payload"
 install_into() {
-  sh "$C/Scripts/preinstall" pkg dest "$1"
+  sh "$C/Scripts/preinstall" pkg dest "$1" || return 1
   for _id in dev.mavergreen.base dev.mavergreen.codex-cli; do sh "$PR" payload "$T/x" "$_id" "$1"; done
   sh "$B/Scripts/postinstall" pkg dest "$1"
   sh "$C/Scripts/postinstall" pkg dest "$1"
@@ -106,7 +106,22 @@ ROOT="$T/root"; mkdir "$ROOT"
 # the preinstall refuses a volume lacking a required product
 if sh "$C/Scripts/preinstall" pkg dest "$ROOT" >/dev/null 2>&1; then _r=accepted; else _r=refused; fi
 a_eq refused "$_r" "the preinstall refuses a volume without the required products"
-for _s in $_want; do mkdir -p "$ROOT/usr/local/mavergreen/$_s"; : > "$ROOT/usr/local/mavergreen/$_s/mavergreen.plist"; done
+# manifest DIR VERSION: a required product's mavergreen.plist, as its pkg installs one
+manifest() {
+  mkdir -p "$1"
+  printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n\t<key>version</key>\n\t<string>%s</string>\n</dict>\n</plist>\n' "$2" > "$1/mavergreen.plist"
+}
+# each product at the floor the requires file names, else at an arbitrary release
+while read -r _s _u || [ -n "$_s" ]; do
+  [ -n "$_s" ] || continue
+  case "$_s" in *'>='*) _v="${_s#*>=}" ;; *) _v=20260101.1 ;; esac
+  manifest "$ROOT/usr/local/mavergreen/${_s%%>=*}" "$_v"
+done < "$REPO/tree/share/codex-cli/requires"
+# below the floor, the preinstall refuses
+manifest "$ROOT/usr/local/mavergreen/agent-command-shims" 20261214.1
+if sh "$C/Scripts/preinstall" pkg dest "$ROOT" >/dev/null 2>&1; then _r=accepted; else _r=refused; fi
+a_eq refused "$_r" "the preinstall refuses agent-command-shims 20261214.1, below the floor"
+manifest "$ROOT/usr/local/mavergreen/agent-command-shims" 20261214.2
 install_into "$ROOT" >/dev/null 2>&1 || { echo "package-test: the pkg's install scripts failed on $ROOT" >&2; exit 1; }
 P="$ROOT/usr/local/mavergreen/codex-cli"
 FARM="$ROOT/usr/local/mavergreen/bin"
