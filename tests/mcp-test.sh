@@ -22,7 +22,7 @@ CODEX_AQUATRANSPORT_VERSION=2026.10.20
 export CODEX_AQUATRANSPORT_VERSION
 ln -s "$T/bin/codex" "$MG/bin/codex"
 ln -s "$MG/bin/codex" "$H/links/codex"
-for s in rg ed25519 computer-use-macosx; do mkdir -p "$MG/$s"; : > "$MG/$s/mavergreen.plist"; done
+for s in rg ed25519 computer-use-macosx agent-command-shims; do mkdir -p "$MG/$s"; : > "$MG/$s/mavergreen.plist"; done
 CU_BIN="$MG/computer-use-macosx/bin/computer-use-macosx"
 mkdir -p "$(dirname "$CU_BIN")"
 printf '#!/bin/sh\n' > "$CU_BIN"

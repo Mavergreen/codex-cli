@@ -64,6 +64,15 @@
       "depNameTemplate": "Mavergreen/computer-use-macosx",
       "datasourceTemplate": "github-releases",
       "versioningTemplate": "regex:^(?<major>\\d{8})\\.(?<minor>\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "The agent-command-shims package: the GNU-style commands Codex's shell commands run first, which the standalone archive bundles and the 10.9 smokes install. A Mavergreen/agent-command-shims release tag, bare, YYYYMMDD.N.",
+      "managerFilePatterns": ["/^components/agent-command-shims/version$/"],
+      "matchStrings": ["^(?<currentValue>\\S+)\\s*$"],
+      "depNameTemplate": "Mavergreen/agent-command-shims",
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "regex:^(?<major>\\d{8})\\.(?<minor>\\d+)$"
     }
   ]
 }

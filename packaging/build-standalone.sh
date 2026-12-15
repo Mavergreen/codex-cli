@@ -71,5 +71,18 @@ find "$ROOT" -name '._*' -delete
 mkdir -p "$OUTDIR"
 OUT=$OUTDIR/codex-cli-$V-macos-x86_64.tar.gz
 sh "$SHIPYARD_SCRIPTS/stage_standalone.sh" "$ROOT" codex-cli "$V" x86_64 "$OUT" >&2
-sh "$SHIPYARD_SCRIPTS/check-standalone-archive.sh" "$OUT" >&2 || { rm -f "$OUT"; die "check-standalone-archive.sh refused $OUT"; }
+# spec: shipyard check-standalone-archive.sh -- with the product's requires (--plist), a file may name a
+#       required product's /usr/local/mavergreen path, as Agent Command Shims' env.sh does for its default
+#       bin (the launcher always sets AGENT_COMMAND_SHIMS_BIN). The pkg's manifest is staged later, from
+#       this archive, so the requires are written here from the same file, with no host plist tool.
+{
+  printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
+  printf '<plist version="1.0">\n<dict>\n\t<key>requires</key>\n\t<array>\n'
+  while read -r short _url || [ -n "$short" ]; do
+    [ -n "$short" ] || continue
+    printf '\t\t<string>%s</string>\n' "$(printf '%s' "$short" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g')"
+  done < "$REPO/tree/share/codex-cli/requires"
+  printf '\t</array>\n</dict>\n</plist>\n'
+} > "$work/requires.plist"
+sh "$SHIPYARD_SCRIPTS/check-standalone-archive.sh" --plist "$work/requires.plist" "$OUT" >&2 || { rm -f "$OUT"; die "check-standalone-archive.sh refused $OUT"; }
 echo "$OUT"

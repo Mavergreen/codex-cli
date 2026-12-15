@@ -18,6 +18,10 @@ To install the `.pkg` products instead, system-wide with `sudo` and kept current
 curl -fsSL https://github.com/Mavergreen/codex-cli/releases/latest/download/install.sh | sh -s -- --pkg
 ```
 
+## Shell commands
+
+The commands Codex runs for you find [Agent Command Shims](https://github.com/Mavergreen/agent-command-shims) first on `PATH`, so the GNU-style `head`, `sed`, `date`, `timeout` and others it writes work on Mac OS X 10.9, whatever your shell's startup files put first.
+
 ## Computer use
 
 Codex comes with the [computer-use-macosx](https://github.com/Mavergreen/computer-use-macosx) MCP server, so it can see and drive your Mac. To turn it off, add this to `~/.codex/config.toml`:
