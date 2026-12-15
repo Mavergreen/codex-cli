@@ -1,0 +1,1 @@
+Codex now runs its shell commands with GNU-style head, sed, date, timeout and other common commands that Mac OS X 10.9 lacks or answers differently.

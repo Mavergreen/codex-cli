@@ -3,7 +3,7 @@
 #   usage: sh tests/standalone-launch-test.sh
 #          The standalone archive's tree, unpacked anywhere with no /usr/local/mavergreen: the launcher
 #          seeds Codex with the ed25519-verify it carries, links ~/.local/bin/codex to itself, and hands
-#          Codex the installer, the rg and the computer-use-macosx MCP server beside it. `codex update`'s installer run finds the archive's
+#          Codex the installer, the rg, the Agent Command Shims and the computer-use-macosx MCP server beside it. `codex update`'s installer run finds the archive's
 #          tree from CODEX_MAVERGREEN_INSTALLER alone, and a build that needs a newer archive opens no
 #          updater.
 set -eu
@@ -27,7 +27,7 @@ CODEX_AQUATRANSPORT_VERSION=2026.10.20
 export CODEX_AQUATRANSPORT_VERSION
 h_fake_verify
 unset CODEX_ED25519_VERIFY
-mkdir -p "$X/ed25519/bin" "$X/rg/bin" "$X/computer-use-macosx/bin"
+mkdir -p "$X/ed25519/bin" "$X/rg/bin" "$X/computer-use-macosx/bin" "$X/agent-command-shims/bin"
 printf '#!/bin/sh\n' > "$X/computer-use-macosx/bin/computer-use-macosx"
 chmod 0755 "$X/computer-use-macosx/bin/computer-use-macosx"
 cp "$H/bin/fake-verify" "$X/ed25519/bin/ed25519-verify"
@@ -51,11 +51,53 @@ h_assert_eq "fake codex $A $CU again" "$(cat "$H/out")" "the link execs the inst
 
 R="$(cd -P "$S/current" && pwd)"
 mv "$R/bin/codex" "$R/bin/codex.real"
-printf '#!/bin/sh\nprintf "%%s\\n" "$CODEX_MAVERGREEN_INSTALLER" "$CODEX_MAVERGREEN_RG"\n' > "$R/bin/codex"
+printf '#!/bin/sh\nprintf "%%s\\n" "$CODEX_MAVERGREEN_INSTALLER" "$CODEX_MAVERGREEN_RG" "${AGENT_COMMAND_SHIMS_BIN-unset}" "${CODEX_SHELL_ENV_FILE-unset}"\n' > "$R/bin/codex"
 chmod 0755 "$R/bin/codex"
-run "$D/bin/codex"
+# spec: patches/0019-shell-env-file.patch -- each command sources CODEX_SHELL_ENV_FILE; Agent Command
+#       Shims' env.sh reads AGENT_COMMAND_SHIMS_BIN. The archive's env file sets that itself, so a
+#       shell_environment_policy that filters the command's environment cannot lose it.
+XS="$X/agent-command-shims"
+mkdir -p "$XS/share/agent-command-shims"
+printf 'PATH="${AGENT_COMMAND_SHIMS_BIN:-/usr/local/mavergreen/agent-command-shims/bin}:$PATH"\n' > "$XS/share/agent-command-shims/env.sh"
+# first PATH entry of a bare shell, as a filtering policy leaves it, after sourcing FILE
+first() { env -i PATH=/usr/bin:/bin /bin/sh -c '. "$1"; printf "%s\n" "${PATH%%:*}"' sh "$1"; }
+run env -u AGENT_COMMAND_SHIMS_BIN -u CODEX_SHELL_ENV_FILE "$D/bin/codex"
 h_assert_eq "$D/libexec/codex-cli/install.sh
-$X/rg/bin/rg" "$(cat "$H/out")" "Codex is handed the archive's installer and rg"
+$X/rg/bin/rg
+unset" "$(sed -n 1,3p "$H/out")" "Codex is handed the archive's installer and rg, and no shims variable"
+EF="$(sed -n 4p "$H/out")"
+h_assert_contains "$EF" "$HOME/Library/Application Support/dev.mavergreen.codex-cli/" "the archive's env file is the launcher's own"
+h_assert_eq "$XS/bin" "$(first "$EF")" "the archive's env file puts the bundled shims first, with nothing inherited"
+
+# a state folder it cannot write leaves Codex the bundled env.sh, with the bin in its environment
+mv "$HOME/Library/Application Support/dev.mavergreen.codex-cli/shell-env" "$H/shell-env-aside"
+: > "$HOME/Library/Application Support/dev.mavergreen.codex-cli/shell-env"
+run env -u AGENT_COMMAND_SHIMS_BIN -u CODEX_SHELL_ENV_FILE "$D/bin/codex"
+h_assert_eq 0 "$rc" "Codex still runs ($(cat "$H/err"))"
+h_assert_eq "$XS/bin
+$XS/share/agent-command-shims/env.sh" "$(sed -n 3,4p "$H/out")" "without its own env file, the launcher hands Codex the bundled bin and env.sh"
+rm "$HOME/Library/Application Support/dev.mavergreen.codex-cli/shell-env"
+mv "$H/shell-env-aside" "$HOME/Library/Application Support/dev.mavergreen.codex-cli/shell-env"
+
+# unpacked by install.sh, the tree is reached through current, so an update that removes this
+# versioned tree leaves a running Codex's shims in place
+ln -s "$(basename "$D")" "$(dirname "$D")/current"
+C="$(dirname "$D")/current/libexec/codex-cli/bundled/agent-command-shims"
+run env -u AGENT_COMMAND_SHIMS_BIN -u CODEX_SHELL_ENV_FILE "$D/bin/codex"
+h_assert_eq "$C/bin" "$(first "$(sed -n 4p "$H/out")")" "beside a current link to it, the shims are named through current"
+h_assert_contains "$(cat "$(sed -n 4p "$H/out")")" "'$C/share/agent-command-shims/env.sh'" "and so is env.sh"
+rm "$(dirname "$D")/current"
+
+# an archive tree without the bundle, beside an installed shims product, uses that product's env.sh
+mv "$XS" "$H/shims-aside"
+mkdir -p "$(dirname "$D")/agent-command-shims"
+: > "$(dirname "$D")/agent-command-shims/mavergreen.plist"
+run env -u AGENT_COMMAND_SHIMS_BIN -u CODEX_SHELL_ENV_FILE "$D/bin/codex"
+h_assert_eq 0 "$rc" "the installed shims product meets the requirement ($(cat "$H/err"))"
+h_assert_eq "unset
+$(dirname "$D")/agent-command-shims/share/agent-command-shims/env.sh" "$(sed -n 3,4p "$H/out")" "no bundled shims: the product's env.sh, with its own default bin"
+rm -r "$(dirname "$D")/agent-command-shims"
+mv "$H/shims-aside" "$XS"
 mv "$R/bin/codex.real" "$R/bin/codex"
 
 run env CODEX_MAVERGREEN_RG="$X/rg/bin/rg" "$S/current/codex-path/rg" --files

@@ -1,3 +1,4 @@
 rg libexec/codex-cli/bundled/rg
 ed25519 libexec/codex-cli/bundled/ed25519
 computer-use-macosx libexec/codex-cli/bundled/computer-use-macosx
+agent-command-shims libexec/codex-cli/bundled/agent-command-shims

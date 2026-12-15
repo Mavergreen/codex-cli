@@ -83,14 +83,15 @@ a_file_exists "the codex-cli component has a preinstall" "$pre"
 _want="" 
 while read -r _s _u || [ -n "$_s" ]; do
   [ -n "$_s" ] || continue
-  _want="$_want${_want:+ }$_s"
+  _want="$_want${_want:+ }${_s%%>=*}"
 done < "$REPO/tree/share/codex-cli/requires"
-a_eq "rg ed25519 computer-use-macosx" "$_want" "the tree requires rg, ed25519 and computer-use-macosx"
+a_eq "rg ed25519 computer-use-macosx agent-command-shims" "$_want" "the tree requires rg, ed25519, computer-use-macosx and agent-command-shims"
 a_eq "$_want" "$(sed -n 's/.*needs \([^ ]*\) installed first.*/\1/p' "$pre" | tr '\n' ' ' | sed 's/ $//')" "the preinstall requires exactly the requires file's products, in its order"
 while read -r _s _u || [ -n "$_s" ]; do
   [ -n "$_s" ] || continue
   a_contains "$(cat "$pre")" "$_u" "the preinstall names where to get $_s"
 done < "$REPO/tree/share/codex-cli/requires"
+a_contains "$(cat "$pre")" "needs agent-command-shims 20261214.2 or newer" "the preinstall refuses agent-command-shims older than the first release with env.sh"
 
 # A target root, filled the way Installer fills one: preinstall, then each component's payload, then postinstall.
 B="$T/x/mavergreen-base.pkg"

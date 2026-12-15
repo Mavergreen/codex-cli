@@ -2,7 +2,7 @@
 # platform: macOS-only -- drives packaging/install.sh --pkg, which reads plists with 10.9's /usr/libexec/PlistBuddy
 #   usage: sh tests/curl-install-test.sh
 #          The README's --pkg one-liner: refuses without a new enough AquaTransport before it fetches anything,
-#          then installs rg, ed25519, computer-use-macosx and codex-cli from a file:// release tree, skipping what is current.
+#          then installs rg, ed25519, computer-use-macosx, agent-command-shims and codex-cli from a file:// release tree, skipping what is current.
 set -eu
 . "$(dirname "$0")/lib/harness.sh"
 [ -x /usr/libexec/PlistBuddy ] || exit 77
@@ -77,6 +77,7 @@ release_all() {
   pub rg rg-15.2.0-mavericks.8.pkg rg.xml build-info-native.txt
   pub ed25519 ed25519-20221003-mavericks.7.pkg
   pub computer-use-macosx computer-use-macosx-20261202.1.pkg computer-use-macosx.xml computer-use-macosx-20261202.1-macos-x86_64.tar.gz
+  pub agent-command-shims agent-command-shims-20261214.1.pkg agent-command-shims.xml agent-command-shims-20261214.1-macos-x86_64.tar.gz
   pub codex-cli codex-cli-0.164.0-mavericks.1.pkg codex-cli.xml install.sh
 }
 installed() {
@@ -99,11 +100,12 @@ ALL="sudo -v
 install rg-15.2.0-mavericks.8.pkg payload rg-15.2.0-mavericks.8.pkg
 install ed25519-20221003-mavericks.7.pkg payload ed25519-20221003-mavericks.7.pkg
 install computer-use-macosx-20261202.1.pkg payload computer-use-macosx-20261202.1.pkg
+install agent-command-shims-20261214.1.pkg payload agent-command-shims-20261214.1.pkg
 install codex-cli-0.164.0-mavericks.1.pkg payload codex-cli-0.164.0-mavericks.1.pkg"
 
 fresh; run
 h_assert_eq 0 "$rc" "a fresh install succeeds: $out"
-h_assert_eq "$ALL" "$log" "installs all four, in order, after one sudo -v"
+h_assert_eq "$ALL" "$log" "installs all five, in order, after one sudo -v"
 h_assert_eq "$DONE" "$last" "ends saying to open a new Terminal window, then run codex"
 h_assert_eq "" "$(tmp_left)" "the temp dir is removed after success"
 
@@ -111,16 +113,16 @@ fresh; H_NOPASSWD=1; export H_NOPASSWD; run; unset H_NOPASSWD
 h_assert_eq 0 "$rc" "an administrator whose sudo needs no password installs without a tty: $out"
 h_assert_eq "sudo -n true
 ${ALL#sudo -v
-}" "$log" "passwordless sudo installs all four without sudo -v, which wants a tty even then"
+}" "$log" "passwordless sudo installs all five without sudo -v, which wants a tty even then"
 
-fresh; installed rg 15.2.0-mavericks.8; installed computer-use-macosx 20261202.1; installed codex-cli 0.163.0-mavericks.2; run
+fresh; installed rg 15.2.0-mavericks.8; installed computer-use-macosx 20261202.1; installed agent-command-shims 20261214.1; installed codex-cli 0.163.0-mavericks.2; run
 h_assert_eq 0 "$rc" "an update succeeds: $out"
 h_assert_eq "sudo -v
 install ed25519-20221003-mavericks.7.pkg payload ed25519-20221003-mavericks.7.pkg
 install codex-cli-0.164.0-mavericks.1.pkg payload codex-cli-0.164.0-mavericks.1.pkg" "$log" "skips the product whose manifest records the release's version"
 h_assert_contains "$out" "rg 15.2.0-mavericks.8 is already installed" "names the product it skips"
 
-fresh; installed rg 15.2.0-mavericks.8; installed ed25519 20221003-mavericks.7; installed computer-use-macosx 20261202.1; installed codex-cli 0.164.0-mavericks.1; run
+fresh; installed rg 15.2.0-mavericks.8; installed ed25519 20221003-mavericks.7; installed computer-use-macosx 20261202.1; installed agent-command-shims 20261214.1; installed codex-cli 0.164.0-mavericks.1; run
 h_assert_eq 0 "$rc" "an up-to-date system succeeds: $out"
 h_assert_eq "" "$log" "nothing to install asks for no password"
 h_assert_eq "$DONE" "$last" "an up-to-date run still ends saying what to do next"
@@ -203,7 +205,7 @@ h_assert_eq 0 "$rc" "works when piped into sh -s -- --pkg: $out"
 h_assert_eq "$ALL" "$log" "piped into sh -s -- --pkg, installs all four in order"
 h_assert_eq "$DONE" "$last" "piped into sh, ends saying what to do next"
 
-_rq="$(sed 's/ .*//' "$H_REPO/tree/share/codex-cli/requires" | tr '\n' ' ')codex-cli"
+_rq="$(sed 's/[> ].*//' "$H_REPO/tree/share/codex-cli/requires" | tr '\n' ' ')codex-cli"
 _is="$(sed -n 's/^ *for short in \(.*\); do$/\1/p' "$I")"
 h_assert_eq "$_rq" "$_is" "install.sh installs exactly what the pkg requires, in the same order, then codex-cli"
 

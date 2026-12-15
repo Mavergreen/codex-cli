@@ -45,8 +45,8 @@ cx_has_required() {
   [ -d "$CX_BUNDLED/$1" ] || [ -f "$CX_MG/$1/mavergreen.plist" ]
 }
 
-# Codex runs the installer and rg it is handed (patches 0011 and 0012, build-codex-package.sh's
-# codex-path/rg); the archive hands it its own, and the pkg leaves Codex the installed products' defaults
+# Codex runs the installer and rg it is handed (patches 0011 and 0012); the archive hands it its own,
+# and the pkg leaves Codex the installed products' defaults
 cx_export_standalone() {
   [ "$CX_STANDALONE" = 1 ] || return 0
   CODEX_MAVERGREEN_INSTALLER="$CX_TREE/libexec/codex-cli/install.sh"
@@ -55,6 +55,46 @@ cx_export_standalone() {
     CODEX_MAVERGREEN_RG="$CX_BUNDLED/rg/bin/rg"
     export CODEX_MAVERGREEN_RG
   fi
+}
+
+# Each command Codex runs sources CODEX_SHELL_ENV_FILE after its shell's startup files (patch 0019), and
+# Agent Command Shims' env.sh puts AGENT_COMMAND_SHIMS_BIN (else the pkg's bin) first on PATH. The pkg
+# names the product's env.sh. The archive names a file of the launcher's own that sets the bundled bin
+# and sources the bundled env.sh, so a shell_environment_policy that filters the command's environment
+# cannot lose the bin; both are named through install.sh's current link when there is one, so an update
+# that removes this versioned tree does not take a running Codex's shims with it. One file per tree.
+cx_export_shell_env() {
+  if [ ! -d "$CX_BUNDLED/agent-command-shims" ]; then
+    CODEX_SHELL_ENV_FILE="$CX_MG/agent-command-shims/share/agent-command-shims/env.sh"
+    export CODEX_SHELL_ENV_FILE
+    return 0
+  fi
+  _cx_t="$CX_TREE"
+  _cx_c="$(dirname "$CX_TREE")/current"
+  [ "$(readlink "$_cx_c" 2>/dev/null || :)" = "$(basename "$CX_TREE")" ] && _cx_t="$_cx_c"
+  _cx_s="$_cx_t/libexec/codex-cli/bundled/agent-command-shims"
+  _cx_f="$CX_STATE/shell-env/$(printf '%s' "$_cx_t" | cksum | cut -d' ' -f1).sh"
+  _cx_want="$(printf "AGENT_COMMAND_SHIMS_BIN=%s; export AGENT_COMMAND_SHIMS_BIN\n. %s\n" \
+    "$(cx_sh_quote "$_cx_s/bin")" "$(cx_sh_quote "$_cx_s/share/agent-command-shims/env.sh")")"
+  if [ "$(cat "$_cx_f" 2>/dev/null || :)" = "$_cx_want" ] || {
+    mkdir -p "$CX_STATE/shell-env" 2>/dev/null &&
+      printf '%s\n' "$_cx_want" 2>/dev/null > "$_cx_f.$$" &&
+      mv -f "$_cx_f.$$" "$_cx_f" 2>/dev/null
+  }; then
+    CODEX_SHELL_ENV_FILE="$_cx_f"
+  else
+    rm -f "$_cx_f.$$" 2>/dev/null || :
+    cx_note "could not write $_cx_f; a shell_environment_policy that drops AGENT_COMMAND_SHIMS_BIN will lose the shims"
+    AGENT_COMMAND_SHIMS_BIN="$_cx_s/bin"
+    export AGENT_COMMAND_SHIMS_BIN
+    CODEX_SHELL_ENV_FILE="$_cx_s/share/agent-command-shims/env.sh"
+  fi
+  export CODEX_SHELL_ENV_FILE
+}
+
+# prints $1 single-quoted for sh
+cx_sh_quote() {
+  printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
 }
 
 # prints the user's Codex only when its current release is a Mavergreen build; OpenAI's own build

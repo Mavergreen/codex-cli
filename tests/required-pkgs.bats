@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # platform: host-agnostic -- fixtures and a fake gh; runs on ultimate-hat and modern macOS
 
-# The rg, ed25519 and computer-use-macosx packages the 10.9 smokes install beside codex-cli's are the releases pinned in
+# The rg, ed25519, computer-use-macosx and agent-command-shims packages the 10.9 smokes install beside codex-cli's are the releases pinned in
 # components/<name>/version, never whatever is newest. gh is a fake on PATH that serves FAKE_PKG and
 # a SHA256SUMS naming it.
 setup() {
@@ -41,7 +41,9 @@ FAKE
   for p in rg ed25519; do
     grep -Eqx '[0-9][0-9.]*-mavericks\.[0-9]+' "$PRODUCT_ROOT/components/$p/version"
   done
-  grep -Eqx '[0-9]{8}\.[0-9]+' "$PRODUCT_ROOT/components/computer-use-macosx/version"
+  for p in computer-use-macosx agent-command-shims; do
+    grep -Eqx '[0-9]{8}\.[0-9]+' "$PRODUCT_ROOT/components/$p/version"
+  done
 }
 
 @test "a self-upstream product's YYYYMMDD.N release is fetched by its tag" {
