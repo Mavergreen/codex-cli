@@ -26,6 +26,9 @@ RT=x86_64-apple-darwin
 h_fake_verify
 h_fake_pkg 20261017.1
 h_fake_open
+mkdir -p "$CODEX_PKG_ROOT/bin"
+printf '#!/bin/sh\nexit 0\n' > "$CODEX_PKG_ROOT/bin/codex"
+chmod +x "$CODEX_PKG_ROOT/bin/codex"
 
 # run the installer; leaves its status in $rc and its output in $out
 run() {
@@ -47,6 +50,11 @@ h_assert_absent "$HOME/.local" "the installer makes no ~/.local"
 h_assert_eq "" "$(ls -A "$HOME" | grep -v '^\.codex$' || true)" "nothing but .codex or CODEX_HOME written under HOME, no shell profile"
 h_assert_contains "$(cat "$H/verify-calls")" "fake-public-key|" "the signature was checked against the pkg key"
 h_assert_eq "" "$(ls -A "$S/releases" | grep '^\.staging' || true)" "no staging debris"
+h_assert_contains "$out" "==> Current terminal: export PATH=\"$CODEX_PKG_ROOT/bin:\$PATH\" && codex" "an install outside PATH prints launch instructions"
+h_assert_contains "$out" "==> Future terminals: open a new terminal and run: export PATH=\"$CODEX_PKG_ROOT/bin:\$PATH\" && codex" "future terminals also get the PATH command"
+ln -s "$CODEX_PKG_ROOT/bin/codex" "$H/bin/codex"
+PATH="$H/bin:$PATH"
+export PATH
 
 # a newer latest moves current; the old release stays
 h_channel $B
@@ -55,6 +63,41 @@ h_assert_eq 0 "$rc" "an update exits 0 ($out)"
 h_assert_eq "$S/releases/$B-$RT" "$(cur)" "current moves to the newer build"
 h_assert_ok test -d "$S/releases/$A-$RT"
 h_assert_eq "fake codex $B" "$("$S/current/bin/codex")" "current runs the newer build"
+h_assert_eq "==> Updating Codex CLI from $A to $B
+==> Detected platform: macOS (Intel)
+==> Resolved version: $B
+==> Downloading Codex CLI
+==> Installing standalone package to $S/releases/$B-$RT
+==> $H/bin is already on PATH
+==> Current terminal: codex
+==> Future terminals: open a new terminal and run: codex
+Codex CLI $B installed successfully." "$out" "a new release uses upstream's install messages"
+
+current_inode="$(stat -f %i "$S/current")"
+mkdir "$S/releases/.staging.interrupted"
+run
+h_assert_eq 0 "$rc" "updating to the current release succeeds"
+h_assert_eq "==> Updating Codex CLI
+==> Detected platform: macOS (Intel)
+==> Resolved version: $B
+==> $H/bin is already on PATH
+==> Current terminal: codex
+==> Future terminals: open a new terminal and run: codex
+Codex CLI $B installed successfully." "$out" "an already-current release uses upstream's install messages"
+h_assert_eq "$current_inode" "$(stat -f %i "$S/current")" "the current symlink is kept"
+h_assert_absent "$S/releases/.staging.interrupted" "a no-op still cleans up an interrupted install"
+h_assert_ok test -d "$S/releases/$A-$RT"
+h_assert_eq "$B-$RT" "$(cat "$S/auto-update-version")" "the no-op still follows latest"
+
+# A release reached through a symlink can still be the same complete selection.
+mv "$S/releases/$B-$RT" "$H/release"
+ln -s "$H/release" "$S/releases/$B-$RT"
+run
+h_assert_eq 0 "$rc" "an already-selected symlinked release succeeds"
+h_assert_eq "$current_inode" "$(stat -f %i "$S/current")" "the symlinked release keeps current too"
+h_assert_ok test -d "$S/releases/$A-$RT"
+rm "$S/releases/$B-$RT"
+mv "$H/release" "$S/releases/$B-$RT"
 
 # --release pins back. The current link moves in one rename even where mv has neither -T nor -h, as
 # on 10.9: this mv refuses both, as 10.9's does, and records any other move onto current
@@ -75,7 +118,7 @@ h_assert_eq "" "$(cat "$H/mv-onto-current" 2>/dev/null || true)" "current was re
 run --release $A
 h_assert_eq 0 "$rc" "installing the current build again exits 0"
 h_assert_eq "$S/releases/$A-$RT" "$(cur)" "current is unchanged"
-h_assert_contains "$out" "already installed" "the output names it as already installed"
+h_assert_absent "$S/auto-update-version" "the no-op keeps the explicit pin"
 
 # The launcher uses build-manifest to choose how to register computer use.
 rm "$S/current/build-manifest"

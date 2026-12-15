@@ -552,6 +552,16 @@ jobs:
               *) echo "the installed computer-use server is absent from the effective config"; exit 1 ;;
             esac
             "$codex" --help >/dev/null
+            out="$("$codex" update 2>&1)"
+            printf '%s\n' "$out"
+            printf '%s\n' "$out" | grep -qx '==> Updating Codex CLI'
+            printf '%s\n' "$out" | grep -Fxq "Codex CLI $CX_ID installed successfully."
+            printf '%s\n' "$out" | grep -Fxq '🎉 Update ran successfully! Please restart Codex.'
+            if printf '%s\n' "$out" | grep -qx '==> Downloading Codex CLI'; then
+              echo "updating an already-current build downloaded a package"
+              exit 1
+            fi
+            selected "$CX_ID"
             "$std/current/bin/codex-code-mode-host" --help >/dev/null
             [ ! -e /usr/local/mavergreen/bin/codex-code-mode-host ] || { echo "the host must not be exported"; exit 1; }
             "$codex" sandbox -- /usr/bin/true
@@ -571,6 +581,8 @@ jobs:
               *"Updating Codex CLI from $CX_ID to $CX_NEXT"*) ;;
               *) echo "codex update did not offer $CX_NEXT over $CX_ID"; exit 1 ;;
             esac
+            printf '%s\n' "$out" | grep -Fxq "Codex CLI $CX_NEXT installed successfully."
+            printf '%s\n' "$out" | grep -Fxq '🎉 Update ran successfully! Please restart Codex.'
             selected "$CX_NEXT"
             v="$("$codex" --version)"
             [ "$v" = "codex-cli $CX_CODEX" ] || { echo "after the update, codex --version printed '$v'"; exit 1; }

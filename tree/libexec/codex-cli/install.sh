@@ -35,9 +35,9 @@
 #      upstream's prompts, which it skips, are removed, so NON_INTERACTIVE is never read.
 #   5. One codex: the installer never creates or changes ~/.local/bin/codex or a shell profile
 #      (the launcher owns the link), and it does not look for conflicting installs.
-#   6. Everything else (lock, staging, digest check, the current link but for 8, CODEX_HOME, the
-#      guarded modes) is upstream's, except that a build that is already installed says "Codex CLI
-#      <ID> is already installed" where upstream says "Updating Codex CLI".
+#   6. A complete release already selected by current keeps its current link and previous release.
+#      It still records whether the selection follows latest or is pinned, and prints upstream's
+#      usual update messages for an already-selected release.
 #   7. The temp dir is made from an explicit "${TMPDIR:-/tmp}" template, where upstream's
 #      `mktemp -d` takes none. 10.9's mktemp accepts either; the template is the family conventions
 #      check's rule, which flags a bare `mktemp -d`.
@@ -746,6 +746,36 @@ update_current_link() {
   replace_path_with_symlink "$CURRENT_LINK" "$release_dir" "$tmp_link"
 }
 
+record_auto_update_selection() {
+  if [ "$RELEASE" = "latest" ]; then
+    printf '%s' "$release_name" > "$AUTO_UPDATE_VERSION.tmp.$$"
+    mv -f "$AUTO_UPDATE_VERSION.tmp.$$" "$AUTO_UPDATE_VERSION"
+  else
+    rm -f "$AUTO_UPDATE_VERSION"
+  fi
+}
+
+print_launch_instructions() {
+  [ -x "$PKG_ROOT/bin/codex" ] || return 0
+  visible_codex="$(command -v codex || true)"
+  if [ -n "$visible_codex" ] && [ "$visible_codex" -ef "$PKG_ROOT/bin/codex" ]; then
+    step "$(dirname "$visible_codex") is already on PATH"
+    launch_command="codex"
+  else
+    # Match upstream's quoting for double quotes and interactive shell history expansion.
+    path_prefix="$(printf '%s:\n' "$PKG_ROOT/bin" | LC_ALL=C sed 's/[\\"$`]/\\&/g; s/!/"\\!"/g')"
+    launch_command="export PATH=\"$path_prefix\$PATH\" && codex"
+  fi
+  step "Current terminal: $launch_command"
+  step "Future terminals: open a new terminal and run: $launch_command"
+}
+
+finish_standalone_install() {
+  release_install_lock
+  print_launch_instructions
+  printf 'Codex CLI %s installed successfully.\n' "$resolved_version"
+}
+
 parse_args "$@"
 
 require_command mktemp
@@ -760,7 +790,7 @@ case "$(uname -s)" in
     exit 1
     ;;
 esac
-platform_label="Mac OS X (Intel)"
+platform_label="macOS (Intel)"
 
 tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/codex-install.XXXXXX")"
 cleanup() {
@@ -839,13 +869,22 @@ current_version="$(current_installed_build)"
 if [ -n "$current_version" ] && [ "$current_version" != "$resolved_version" ]; then
   step "Updating Codex CLI from $current_version to $resolved_version"
 elif [ -n "$current_version" ]; then
-  step "Codex CLI $resolved_version is already installed"
+  step "Updating Codex CLI"
 else
   step "Installing Codex CLI"
 fi
 step "Detected platform: $platform_label"
 step "Resolved version: $resolved_version"
 cleanup_stale_install_artifacts
+previous_release_dir="$(cd -P "$CURRENT_LINK" 2>/dev/null && pwd)" || previous_release_dir=""
+resolved_release_dir="$(cd -P "$release_dir" 2>/dev/null && pwd)" || resolved_release_dir=""
+if [ "$DAEMON_ONLY" != "1" ] && [ -n "$resolved_release_dir" ] &&
+  [ "$previous_release_dir" = "$resolved_release_dir" ] &&
+  release_dir_is_complete "$release_dir" "$resolved_version" "$vendor_target" "$install_layout"; then
+  record_auto_update_selection
+  finish_standalone_install
+  exit 0
+fi
 
 if ! release_dir_is_complete "$release_dir" "$resolved_version" "$vendor_target" "$install_layout"; then
   if [ -e "$release_dir" ] || [ -L "$release_dir" ]; then
@@ -885,19 +924,11 @@ if [ "$DAEMON_ONLY" = "1" ] && [ "${CODEX_INSTALL_DEFER_SELECTION:-0}" != "1" ];
     exit 1
   fi
 fi
-previous_release_dir="$(cd -P "$CURRENT_LINK" 2>/dev/null && pwd)" || previous_release_dir=""
 update_current_link "$release_dir"
-if [ "$RELEASE" = "latest" ]; then
-  printf '%s' "$release_name" > "$AUTO_UPDATE_VERSION.tmp.$$"
-  mv -f "$AUTO_UPDATE_VERSION.tmp.$$" "$AUTO_UPDATE_VERSION"
-else
-  rm -f "$AUTO_UPDATE_VERSION"
-fi
+record_auto_update_selection
 if [ "$DAEMON_ONLY" = "1" ]; then
   release_install_lock
   exit 0
 fi
 prune_old_releases "$previous_release_dir"
-release_install_lock
-
-printf 'Codex CLI %s installed successfully.\n' "$resolved_version"
+finish_standalone_install
