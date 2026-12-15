@@ -5,7 +5,7 @@ pinned in `components/codex/version`. Each patch also applies on its own to that
 --check` runs on all of them before any is applied. A new patch is added only for an
 incompatibility measured on Mac OS X 10.9, or to make Codex update from this product's own builds
 rather than OpenAI's. Patches 0004 to 0007 are Wowfunhappy's; `PROVENANCE.md` says where each came
-from. 0008, 0009 and 0011 to 0017 are this product's own. 0001, 0002, 0003 and 0010 are removed,
+from. 0008, 0009 and 0011 to 0018 are this product's own. 0001, 0002, 0003 and 0010 are removed,
 and their numbers are not reused: "Removed patches"
 at the end says what each did and why it went.
 
@@ -324,3 +324,25 @@ at the end says what each did and why it went.
   identifies the renamed daemon. Doctor uses process paths to detect a running daemon.
 - **Coverage:** This checks the named components for presence. Doctor cannot infer product
   settings or exclusions from this evidence. The modern system extension check stays in place.
+
+## 0018-zsh-runtime-path-after-startup.patch
+
+- **What:** `codex-rs/core/src/tools/runtimes/mod.rs` `maybe_wrap_shell_lc_with_snapshot`: when the
+  command's shell is zsh, the runtime PATH prepends (the package's `codex-path`) are applied again on
+  the first line of the script the original zsh runs, after its startup files, as well as before it.
+  `maybe_wrap_shell_lc_with_snapshot_keeps_runtime_path_prepend_after_zsh_startup` runs a real zsh whose
+  `.zshenv` puts its own entry first, and checks `codex-path` still comes first.
+- **Why:** With shell snapshots (on by default), Codex prepends `codex-path` in an outer shell, then
+  execs the original shell with `-c`. Zsh reads `/etc/zshenv` and `$ZDOTDIR/.zshenv` even for `-c`, and
+  on 10.9 `/etc/zshenv` runs `path_helper`, which moves `codex-path` behind `/usr/bin`; a person's own
+  `.zshenv` entries land in front of it too. Measured on 10.9 (2026-12-14): the command's PATH ended
+  `...:/usr/local/mavergreen/sbin:<codex-path>`. So the `rg` wrapper in `codex-path` lost to any
+  other `rg` on PATH under zsh. Bash `-c` reads only `$BASH_ENV`, so it is unchanged.
+- **Invariant kept:** an explicit PATH override still suppresses the runtime prepends; the exports
+  share one line with the script, so its line numbers do not move; other shells are unchanged.
+- **When to reconsider:** when upstream applies runtime prepends after the original shell's startup
+  (to be reported upstream), or when `login_shell_package_path` replaces this path and moves an
+  already-present entry to the front.
+- **Not covered:** a command run without a snapshot (snapshot failed, or turned off) still loses
+  `codex-path` to path_helper.
+
