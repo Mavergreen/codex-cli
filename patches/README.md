@@ -5,7 +5,7 @@ pinned in `components/codex/version`. Each patch also applies on its own to that
 --check` runs on all of them before any is applied. A new patch is added only for an
 incompatibility measured on Mac OS X 10.9, or to make Codex update from this product's own builds
 rather than OpenAI's. Patches 0004 to 0007 are Wowfunhappy's; `PROVENANCE.md` says where each came
-from. 0008, 0009 and 0011 to 0021 are this product's own. 0001, 0002, 0003 and 0010 are removed,
+from. 0008, 0009 and 0011 to 0022 are this product's own. 0001, 0002, 0003 and 0010 are removed,
 and their numbers are not reused: "Removed patches"
 at the end says what each did and why it went.
 
@@ -394,3 +394,17 @@ at the end says what each did and why it went.
   absent, exactly as on Linux. `Cargo.lock` is unchanged, since Windows still takes `cpal`.
 - **When to reconsider:** when the product measures CoreAudio output on 10.9 and links AudioUnit
   for it, or when upstream drops the recap.
+
+## 0022-sidebar-desktop-actions-unavailable.patch
+
+- **What:** `codex-rs/tui/src/sidebar_file.rs` compiles out `LocalFile::perform`'s macOS body, so
+  macOS takes upstream's existing fallback for other platforms: the sidebar's "open" and "show in
+  Finder" report "Desktop actions unavailable".
+- **Why:** Codex 0.179.0's macOS body opens files only in apps at modern-macOS paths
+  (`/System/Applications/Preview.app` and the like), which 10.9 does not have, and its NSURL,
+  NSWorkspace and NSNumber sends have receivers Drydock cannot close without reviewed evidence
+  rows, so the strict Objective-C proof fails.
+- **Invariant kept:** the sidebar, its previews and its action labels are upstream's; only
+  performing an action is unavailable, through upstream's own message.
+- **When to reconsider:** when Drydock can draft evidence rows, or a user asks for show-in-Finder
+  on 10.9: write the rows and restore at least the reveal action.
