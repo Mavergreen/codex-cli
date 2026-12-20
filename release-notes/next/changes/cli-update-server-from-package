@@ -1,0 +1,1 @@
+The codex update command also updates the background server, using this package's installer rather than OpenAI's.

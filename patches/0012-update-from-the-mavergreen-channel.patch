@@ -250,10 +250,10 @@ index fbad7d9..21d6a83 100644
  
      #[test]
 diff --git a/codex-rs/cli/src/main.rs b/codex-rs/cli/src/main.rs
-index 5108253..9835a57 100644
+index 9651ecf..a36ed87 100644
 --- a/codex-rs/cli/src/main.rs
 +++ b/codex-rs/cli/src/main.rs
-@@ -865,12 +865,29 @@ fn run_update_action(
+@@ -856,12 +856,29 @@ fn run_update_action(
          }
      };
      if !status.success() {
@@ -283,7 +283,7 @@ index 5108253..9835a57 100644
  #[cfg(windows)]
  fn resolve_windows_update_command_from_path(
      command: &str,
-@@ -2863,6 +2880,29 @@ mod tests {
+@@ -2900,6 +2917,29 @@ mod tests {
      use codex_tui::TokenUsage;
      use pretty_assertions::assert_eq;
  
@@ -314,10 +314,10 @@ index 5108253..9835a57 100644
      fn interactive_tui_future_stays_bounded() {
          let future = run_interactive_tui(
 diff --git a/codex-rs/tui/src/history_cell/notices.rs b/codex-rs/tui/src/history_cell/notices.rs
-index 8c2dce8..9a167e5 100644
+index 4a1b012..1d8ae51 100644
 --- a/codex-rs/tui/src/history_cell/notices.rs
 +++ b/codex-rs/tui/src/history_cell/notices.rs
-@@ -12,6 +12,8 @@ const RECAP_HEADING: &str = "Conversation recap";
+@@ -13,6 +13,8 @@ const RECAP_HEADING: &str = "Conversation recap";
  #[cfg_attr(debug_assertions, allow(dead_code))]
  #[derive(Debug)]
  pub(crate) struct UpdateAvailableHistoryCell {
@@ -326,7 +326,7 @@ index 8c2dce8..9a167e5 100644
      latest_version: String,
      update_action: Option<UpdateAction>,
  }
-@@ -19,11 +21,32 @@ pub(crate) struct UpdateAvailableHistoryCell {
+@@ -20,11 +22,32 @@ pub(crate) struct UpdateAvailableHistoryCell {
  #[cfg_attr(debug_assertions, allow(dead_code))]
  impl UpdateAvailableHistoryCell {
      pub(crate) fn new(latest_version: String, update_action: Option<UpdateAction>) -> Self {
@@ -359,7 +359,7 @@ index 8c2dce8..9a167e5 100644
  }
  
  impl HistoryCell for UpdateAvailableHistoryCell {
-@@ -51,7 +74,7 @@ impl HistoryCell for UpdateAvailableHistoryCell {
+@@ -52,7 +75,7 @@ impl HistoryCell for UpdateAvailableHistoryCell {
                  "✨\u{200A}".bold().fg(accent_color()),
                  "Update available!".bold().fg(accent_color()),
                  " ",
@@ -368,7 +368,7 @@ index 8c2dce8..9a167e5 100644
              ],
              update_instruction,
              "",
-@@ -77,7 +100,7 @@ impl HistoryCell for UpdateAvailableHistoryCell {
+@@ -78,7 +101,7 @@ impl HistoryCell for UpdateAvailableHistoryCell {
          };
          vec![
              Line::from("Update available!"),
@@ -408,10 +408,10 @@ index fb15a05..5cfb255 100644
  │ See full release notes:                                                                                    │
  │ https://github.com/openai/codex/releases/latest                                                            │
 diff --git a/codex-rs/tui/src/history_cell/tests.rs b/codex-rs/tui/src/history_cell/tests.rs
-index 14ac4d9..09ddc34 100644
+index 4440f9f..9ad1018 100644
 --- a/codex-rs/tui/src/history_cell/tests.rs
 +++ b/codex-rs/tui/src/history_cell/tests.rs
-@@ -1416,6 +1416,34 @@ fn standalone_windows_update_available_history_cell_snapshot() {
+@@ -1250,6 +1250,34 @@ fn standalone_windows_update_available_history_cell_snapshot() {
      insta::assert_snapshot!(rendered);
  }
  
@@ -447,10 +447,10 @@ index 14ac4d9..09ddc34 100644
  fn pnpm_update_available_history_cell_snapshot() {
      let cell =
 diff --git a/codex-rs/tui/src/lib.rs b/codex-rs/tui/src/lib.rs
-index c3abb00..b04ee06 100644
+index 65d7fec..0260a8a 100644
 --- a/codex-rs/tui/src/lib.rs
 +++ b/codex-rs/tui/src/lib.rs
-@@ -195,7 +195,8 @@ mod motion;
+@@ -202,7 +202,8 @@ mod motion;
  mod multi_agents;
  mod named_session_lookup;
  mod notifications;
@@ -585,10 +585,10 @@ index 7b3433e..acd4059 100644
  
  /// Package source explicitly selected by the user in the daemon menu.
 diff --git a/codex-rs/tui/src/update_prompt.rs b/codex-rs/tui/src/update_prompt.rs
-index 30e948d..e03a532 100644
+index 205aa08..88dfa2e 100644
 --- a/codex-rs/tui/src/update_prompt.rs
 +++ b/codex-rs/tui/src/update_prompt.rs
-@@ -59,8 +59,12 @@ pub(crate) async fn run_update_prompt_if_needed(
+@@ -61,8 +61,12 @@ pub(crate) async fn run_update_prompt_if_needed(
          return Ok(UpdatePromptOutcome::Continue);
      };
  
@@ -603,7 +603,7 @@ index 30e948d..e03a532 100644
      tui.draw(u16::MAX, |frame| {
          frame.render_widget_ref(&screen, frame.area());
      })?;
-@@ -120,13 +124,15 @@ struct UpdatePromptScreen {
+@@ -125,13 +129,15 @@ struct UpdatePromptScreen {
  impl UpdatePromptScreen {
      fn new(
          request_frame: FrameRequester,
@@ -620,7 +620,7 @@ index 30e948d..e03a532 100644
              update_action,
              highlighted: UpdateSelection::UpdateNow,
              selection: None,
-@@ -207,18 +213,17 @@ impl WidgetRef for &UpdatePromptScreen {
+@@ -212,18 +218,17 @@ impl WidgetRef for &UpdatePromptScreen {
  
          let update_command = self.update_action.command_str();
  
@@ -644,7 +644,7 @@ index 30e948d..e03a532 100644
              ]))
              .wrap(Wrap { trim: false })
              .inset(Insets::vh(/*v*/ 0, /*h*/ 2)),
-@@ -285,11 +290,46 @@ mod tests {
+@@ -290,11 +295,46 @@ mod tests {
      fn new_prompt() -> UpdatePromptScreen {
          UpdatePromptScreen::new(
              FrameRequester::test_dummy(),
@@ -692,7 +692,7 @@ index 30e948d..e03a532 100644
      fn update_prompt_snapshot() {
          let screen = new_prompt();
 diff --git a/codex-rs/tui/src/update_versions.rs b/codex-rs/tui/src/update_versions.rs
-index b0aa3de..4ea9a20 100644
+index f01489a..44192f9 100644
 --- a/codex-rs/tui/src/update_versions.rs
 +++ b/codex-rs/tui/src/update_versions.rs
 @@ -1,17 +1,61 @@
@@ -766,8 +766,8 @@ index b0aa3de..4ea9a20 100644
  }
  
  #[cfg(any(not(debug_assertions), test))]
-@@ -58,30 +102,79 @@ mod tests {
-     use pretty_assertions::assert_eq;
+@@ -95,30 +139,79 @@ mod tests {
+     }
  
      #[test]
 -    fn extracts_version_from_latest_tag() {
@@ -861,7 +861,7 @@ index b0aa3de..4ea9a20 100644
      }
  
      #[test]
-@@ -93,7 +186,6 @@ mod tests {
+@@ -130,7 +223,6 @@ mod tests {
      #[test]
      fn whitespace_is_ignored() {
          assert_eq!(parse_version(" 1.2.3 \n"), Some((1, 2, 3)));

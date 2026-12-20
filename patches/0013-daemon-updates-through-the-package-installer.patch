@@ -1,8 +1,8 @@
 diff --git a/codex-rs/app-server-daemon/src/managed_install.rs b/codex-rs/app-server-daemon/src/managed_install.rs
-index 1afe10c..e27f0de 100644
+index 45e44dd..e0ad1d8 100644
 --- a/codex-rs/app-server-daemon/src/managed_install.rs
 +++ b/codex-rs/app-server-daemon/src/managed_install.rs
-@@ -105,11 +105,9 @@ pub(crate) fn is_stable_standalone_release(codex_home: &Path, codex_bin: &Path)
+@@ -90,11 +90,9 @@ pub(crate) fn is_stable_standalone_release(codex_home: &Path, codex_bin: &Path)
      else {
          return false;
      };
@@ -18,10 +18,10 @@ index 1afe10c..e27f0de 100644
              .is_ok_and(|selected| selected == release_name)
          && std::fs::canonicalize(codex_bin).is_ok_and(|bin| bin.starts_with(&release))
 diff --git a/codex-rs/app-server-daemon/src/managed_install_path_tests.rs b/codex-rs/app-server-daemon/src/managed_install_path_tests.rs
-index e076e7f..8619782 100644
+index 858d4d1..e5f07f8 100644
 --- a/codex-rs/app-server-daemon/src/managed_install_path_tests.rs
 +++ b/codex-rs/app-server-daemon/src/managed_install_path_tests.rs
-@@ -111,6 +111,36 @@ fn updater_only_runs_for_stable_installer_owned_releases() {
+@@ -118,6 +118,36 @@ fn updater_only_runs_for_stable_installer_owned_releases() {
      ));
  }
  
@@ -59,7 +59,7 @@ index e076e7f..8619782 100644
  #[tokio::test]
  async fn older_managed_binary_does_not_claim_updater_support() {
 diff --git a/codex-rs/app-server-daemon/src/prepare_install.rs b/codex-rs/app-server-daemon/src/prepare_install.rs
-index ef09b6d..25b60ae 100644
+index 31670c3..381dcdc 100644
 --- a/codex-rs/app-server-daemon/src/prepare_install.rs
 +++ b/codex-rs/app-server-daemon/src/prepare_install.rs
 @@ -11,6 +11,7 @@ use anyhow::Result;
@@ -70,7 +70,7 @@ index ef09b6d..25b60ae 100644
  
  use crate::Daemon;
  use crate::install_lock::acquire_install_lock;
-@@ -296,8 +297,19 @@ async fn prepare_from_package(
+@@ -307,8 +308,19 @@ async fn prepare_from_package(
          !stable || version == binary_version,
          "the CLI package version does not match its executable"
      );
@@ -92,7 +92,7 @@ index ef09b6d..25b60ae 100644
          format!("local-{digest}-{target}")
      };
 diff --git a/codex-rs/app-server-daemon/src/prepare_install_tests.rs b/codex-rs/app-server-daemon/src/prepare_install_tests.rs
-index 9180bf6..fcf3ac9 100644
+index f38749e..2e81e5a 100644
 --- a/codex-rs/app-server-daemon/src/prepare_install_tests.rs
 +++ b/codex-rs/app-server-daemon/src/prepare_install_tests.rs
 @@ -242,6 +242,47 @@ async fn legacy_selection_is_not_migrated_or_refreshed() {
@@ -144,7 +144,7 @@ index 9180bf6..fcf3ac9 100644
  async fn standalone_seed_preserves_explicit_pin_or_latest_channel() {
      for follows_latest in [false, true] {
 diff --git a/codex-rs/app-server-daemon/src/update_loop.rs b/codex-rs/app-server-daemon/src/update_loop.rs
-index 344aba5..e4ea8a4 100644
+index 00d7ea0..4ca609a 100644
 --- a/codex-rs/app-server-daemon/src/update_loop.rs
 +++ b/codex-rs/app-server-daemon/src/update_loop.rs
 @@ -3,6 +3,7 @@
@@ -166,7 +166,24 @@ index 344aba5..e4ea8a4 100644
  use futures::FutureExt;
  #[cfg(unix)]
  use std::os::unix::process::CommandExt;
-@@ -48,7 +48,8 @@ mod migration;
+@@ -92,10 +92,12 @@ impl CliUpdate {
+         Ok(false)
+     }
+ 
+-    pub async fn run(self, factory: HttpClientFactory) -> Result<Option<crate::UpdateOutput>> {
+-        let http =
+-            RouteAwareClientPool::new_without_request_logging(factory, ClientRouteClass::Other);
+-        match self.run_with_http(&http).await {
++    pub async fn run(
++        self,
++        // Unused, but kept so the diff against upstream stays small.
++        _factory: HttpClientFactory,
++    ) -> Result<Option<crate::UpdateOutput>> {
++        match self.run_with_http(&local_installer()).await {
+             Err(err) if err.is::<CliUpdateSkipped>() => Ok(None),
+             result => result.map(Some),
+         }
+@@ -121,7 +123,8 @@ impl CliUpdate {
  
  pub(crate) async fn request_manual_update(
      daemon: &Daemon,
@@ -176,7 +193,7 @@ index 344aba5..e4ea8a4 100644
  ) -> Result<crate::UpdateOutput> {
      if daemon
          .pid_file
-@@ -56,11 +57,7 @@ pub(crate) async fn request_manual_update(
+@@ -129,11 +132,7 @@ pub(crate) async fn request_manual_update(
          .is_some_and(|name| name == crate::LEGACY_PID_FILE_NAME)
          && manual_update::supported(daemon)?
      {
@@ -184,12 +201,12 @@ index 344aba5..e4ea8a4 100644
 -            http_client_factory,
 -            ClientRouteClass::Other,
 -        );
--        return migration::run(&http, daemon).await;
-+        return migration::run(&local_installer(), daemon).await;
+-        return migration::run(&http, daemon, UpdateTrigger::Manual).await;
++        return migration::run(&local_installer(), daemon, UpdateTrigger::Manual).await;
      }
      manual_update::request(daemon).await
  }
-@@ -71,23 +68,18 @@ const RESTART_RETRY_INTERVAL: Duration = Duration::from_millis(50);
+@@ -225,23 +224,18 @@ const RESTART_RETRY_INTERVAL: Duration = Duration::from_millis(50);
  // envelope, and the worst-case six-byte JSON escape for every captured byte.
  const INSTALLER_STDERR_TAIL_BYTES: usize = 2 * 1024;
  const INSTALLER_STDERR_DRAIN_TIMEOUT: Duration = Duration::from_secs(1);
@@ -218,7 +235,7 @@ index 344aba5..e4ea8a4 100644
          &daemon,
          &current_updater_identity().await?,
          restore_release,
-@@ -246,6 +238,7 @@ async fn run_with_http(
+@@ -418,6 +412,7 @@ async fn run_with_http(
                      }
                      Ok((UpdateLoopControl::Continue, None)) => {}
                      Err(err) => {
@@ -226,7 +243,7 @@ index 344aba5..e4ea8a4 100644
                          let _ = crate::diagnostics::result::<()>("scheduled_update", started, Err(err));
                      }
                      Ok((UpdateLoopControl::Stop, _)) => return Ok(()),
-@@ -583,6 +576,11 @@ async fn run_installer_script(
+@@ -796,6 +791,11 @@ async fn run_installer_script(
      let mut command = {
          let mut command = Command::new("/bin/sh");
          command.arg("-s");
@@ -238,7 +255,7 @@ index 344aba5..e4ea8a4 100644
          command.process_group(0);
          command
      };
-@@ -709,6 +707,12 @@ async fn run_installer_script(
+@@ -941,6 +941,12 @@ async fn run_installer_script(
      if status.success() {
          stderr_task.abort();
          Ok(UpdateLoopControl::Continue)
@@ -251,7 +268,7 @@ index 344aba5..e4ea8a4 100644
      } else {
          let _ = tokio::time::timeout(INSTALLER_STDERR_DRAIN_TIMEOUT, &mut stderr_task).await;
          stderr_task.abort();
-@@ -747,7 +751,7 @@ async fn cancel_installer(child: &mut tokio::process::Child, package_root: &Path
+@@ -979,7 +985,7 @@ async fn cancel_installer(child: &mut tokio::process::Child, package_root: &Path
  }
  
  async fn fetch_installer_script(http: &impl InstallerHttp) -> Result<Vec<u8>> {
@@ -260,7 +277,7 @@ index 344aba5..e4ea8a4 100644
          InstallerResponse::Success(body) => Ok(body),
          InstallerResponse::Unsuccessful { status } => {
              anyhow::bail!("standalone Codex updater request failed with status {status}")
-@@ -772,22 +776,29 @@ trait InstallerHttp: Send + Sync {
+@@ -1004,22 +1010,29 @@ trait InstallerHttp: Send + Sync {
      ) -> impl std::future::Future<Output = Result<InstallerResponse>> + Send + 'a;
  }
  
@@ -307,7 +324,7 @@ index 344aba5..e4ea8a4 100644
      }
  }
 diff --git a/codex-rs/app-server-daemon/src/update_loop_tests.rs b/codex-rs/app-server-daemon/src/update_loop_tests.rs
-index 97c8248..7101314 100644
+index 34451c7..781d115 100644
 --- a/codex-rs/app-server-daemon/src/update_loop_tests.rs
 +++ b/codex-rs/app-server-daemon/src/update_loop_tests.rs
 @@ -6,9 +6,10 @@ use pretty_assertions::assert_eq;

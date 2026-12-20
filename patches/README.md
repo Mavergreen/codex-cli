@@ -170,7 +170,8 @@ at the end says what each did and why it went.
 ## 0013-daemon-updates-through-the-package-installer.patch
 
 - **What:** `codex-rs/app-server-daemon/src/update_loop.rs`: the app-server daemon's background
-  update loop, and the migration its manual update runs, read the installer from disk at 0011's
+  update loop, the migration its manual update runs, and the background-server update that
+  `codex update` runs after updating the CLI (`CliUpdate`), read the installer from disk at 0011's
   `installer_path()`, and pipe it to `sh -s` with `CODEX_MAVERGREEN_INSTALLER` set to that path so
   the installer knows its tree (`the_piped_installer_is_told_where_it_lives`), instead of downloading `https://chatgpt.com/codex/install.sh`. A failed scheduled
   update is logged on the updater's stderr (`warning: scheduled update failed: …`) where upstream
