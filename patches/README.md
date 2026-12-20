@@ -5,7 +5,7 @@ pinned in `components/codex/version`. Each patch also applies on its own to that
 --check` runs on all of them before any is applied. A new patch is added only for an
 incompatibility measured on Mac OS X 10.9, or to make Codex update from this product's own builds
 rather than OpenAI's. Patches 0004 to 0007 are Wowfunhappy's; `PROVENANCE.md` says where each came
-from. 0008, 0009 and 0011 to 0019 are this product's own. 0001, 0002, 0003 and 0010 are removed,
+from. 0008, 0009 and 0011 to 0021 are this product's own. 0001, 0002, 0003 and 0010 are removed,
 and their numbers are not reused: "Removed patches"
 at the end says what each did and why it went.
 
@@ -380,3 +380,17 @@ at the end says what each did and why it went.
   and the server's other settings, including `enabled`, keep their configured values.
 - **When to reconsider:** When Codex offers a package-configurable default that can supply a
   transport without interfering with an explicit transport choice.
+
+## 0021-recap-plays-silently.patch
+
+- **What:** `codex-rs/tui/Cargo.toml` takes `cpal` only for Windows MSVC, and
+  `codex-rs/tui/src/recap/mod.rs` and `player.rs` give macOS the silent audio module and no mute
+  hint that upstream already uses on Linux. The seasonal Codex Recap still plays, without music.
+- **Why:** Codex 0.179.0 links `cpal`'s CoreAudio output into `codex` on macOS. Its
+  `AudioOutputUnitStart` and `AudioOutputUnitStop` are not in the 10.9 SDK's AudioToolbox (10.9
+  keeps them in AudioUnit), so the link fails; and the product ships no audio or voice runtime,
+  whose 10.9 behaviour nobody has measured.
+- **Invariant kept:** the recap's film, captions and controls are upstream's; only the music is
+  absent, exactly as on Linux. `Cargo.lock` is unchanged, since Windows still takes `cpal`.
+- **When to reconsider:** when the product measures CoreAudio output on 10.9 and links AudioUnit
+  for it, or when upstream drops the recap.
