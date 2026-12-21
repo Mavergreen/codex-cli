@@ -1,0 +1,55 @@
+diff --git a/codex-rs/tui/Cargo.toml b/codex-rs/tui/Cargo.toml
+index 8ce1809..ff50b44 100644
+--- a/codex-rs/tui/Cargo.toml
++++ b/codex-rs/tui/Cargo.toml
+@@ -155,7 +155,8 @@ codex-windows-sandbox = { workspace = true }
+ tokio-util = { workspace = true, features = ["time"] }
+ 
+ # Keep the CLI independent of the Linux ALSA runtime.
+-[target.'cfg(any(target_os = "macos", all(windows, target_env = "msvc")))'.dependencies]
++# Mavericks: the recap plays silently, as on Linux; 10.9 links no CoreAudio output code.
++[target.'cfg(all(windows, target_env = "msvc"))'.dependencies]
+ cpal = "=0.18.2"
+ 
+ [target.'cfg(unix)'.dependencies]
+diff --git a/codex-rs/tui/src/recap/mod.rs b/codex-rs/tui/src/recap/mod.rs
+index 14330a4..1ea62c8 100644
+--- a/codex-rs/tui/src/recap/mod.rs
++++ b/codex-rs/tui/src/recap/mod.rs
+@@ -17,11 +17,11 @@ use std::time::Duration;
+ use tokio_util::sync::CancellationToken;
+ use tokio_util::task::AbortOnDropHandle;
+ 
+-#[cfg(any(target_os = "macos", all(windows, target_env = "msvc")))]
++#[cfg(all(windows, target_env = "msvc"))]
+ mod audio;
+-#[cfg(not(any(target_os = "macos", all(windows, target_env = "msvc"))))]
++#[cfg(not(all(windows, target_env = "msvc")))]
+ mod audio {
+-    //! Targets without a supported audio device backend play silently.
++    //! Targets without a supported audio device backend play silently, Mavericks included.
+     pub(super) struct Audio;
+     pub(super) async fn prepare(_cues: [f64; 5]) -> std::io::Result<Vec<[f32; 2]>> {
+         Ok(Vec::new())
+@@ -41,7 +41,7 @@ mod film;
+ mod history;
+ mod ocean;
+ mod player;
+-#[cfg(any(target_os = "macos", all(windows, target_env = "msvc")))]
++#[cfg(all(windows, target_env = "msvc"))]
+ mod score;
+ #[cfg(test)]
+ #[path = "recap_tests.rs"]
+diff --git a/codex-rs/tui/src/recap/player.rs b/codex-rs/tui/src/recap/player.rs
+index 05657e3..a9f30ff 100644
+--- a/codex-rs/tui/src/recap/player.rs
++++ b/codex-rs/tui/src/recap/player.rs
+@@ -155,7 +155,7 @@ pub(super) async fn run(
+     let mut outcome = Outcome::Cancelled;
+     loop {
+         let (film, samples, account) = {
+-            let can_mute = cfg!(any(target_os = "macos", all(windows, target_env = "msvc")));
++            let can_mute = cfg!(all(windows, target_env = "msvc"));
+             let mut start = Instant::now();
+             let mut frames = tokio::time::interval(Duration::from_millis(100));
+             frames.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);

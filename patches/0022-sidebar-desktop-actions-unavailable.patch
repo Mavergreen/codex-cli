@@ -1,0 +1,24 @@
+diff --git a/codex-rs/tui/src/sidebar_file.rs b/codex-rs/tui/src/sidebar_file.rs
+index a09b0f0..64f6d0f 100644
+--- a/codex-rs/tui/src/sidebar_file.rs
++++ b/codex-rs/tui/src/sidebar_file.rs
+@@ -132,7 +132,9 @@ impl LocalFile {
+         self
+     }
+ 
+-    #[cfg(target_os = "macos")]
++    // Mavericks: desktop actions take the fallback below. This path names modern-macOS
++    // apps and sends Objective-C no 10.9 proof covers yet.
++    #[cfg(any())]
+     pub(crate) fn perform(
+         self,
+         action: Action,
+@@ -227,7 +229,7 @@ impl LocalFile {
+         })
+     }
+ 
+-    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
++    #[cfg(not(any(target_os = "linux", windows)))]
+     pub(crate) fn perform(
+         self,
+         _: Action,

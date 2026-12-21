@@ -5,7 +5,7 @@ pinned in `components/codex/version`. Each patch also applies on its own to that
 --check` runs on all of them before any is applied. A new patch is added only for an
 incompatibility measured on Mac OS X 10.9, or to make Codex update from this product's own builds
 rather than OpenAI's. Patches 0004 to 0007 are Wowfunhappy's; `PROVENANCE.md` says where each came
-from. 0008, 0009 and 0011 to 0019 are this product's own. 0001, 0002, 0003 and 0010 are removed,
+from. 0008, 0009 and 0011 to 0022 are this product's own. 0001, 0002, 0003 and 0010 are removed,
 and their numbers are not reused: "Removed patches"
 at the end says what each did and why it went.
 
@@ -170,7 +170,8 @@ at the end says what each did and why it went.
 ## 0013-daemon-updates-through-the-package-installer.patch
 
 - **What:** `codex-rs/app-server-daemon/src/update_loop.rs`: the app-server daemon's background
-  update loop, and the migration its manual update runs, read the installer from disk at 0011's
+  update loop, the migration its manual update runs, and the background-server update that
+  `codex update` runs after updating the CLI (`CliUpdate`), read the installer from disk at 0011's
   `installer_path()`, and pipe it to `sh -s` with `CODEX_MAVERGREEN_INSTALLER` set to that path so
   the installer knows its tree (`the_piped_installer_is_told_where_it_lives`), instead of downloading `https://chatgpt.com/codex/install.sh`. A failed scheduled
   update is logged on the updater's stderr (`warning: scheduled update failed: …`) where upstream
@@ -379,3 +380,31 @@ at the end says what each did and why it went.
   and the server's other settings, including `enabled`, keep their configured values.
 - **When to reconsider:** When Codex offers a package-configurable default that can supply a
   transport without interfering with an explicit transport choice.
+
+## 0021-recap-plays-silently.patch
+
+- **What:** `codex-rs/tui/Cargo.toml` takes `cpal` only for Windows MSVC, and
+  `codex-rs/tui/src/recap/mod.rs` and `player.rs` give macOS the silent audio module and no mute
+  hint that upstream already uses on Linux. The seasonal Codex Recap still plays, without music.
+- **Why:** Codex 0.179.0 links `cpal`'s CoreAudio output into `codex` on macOS. Its
+  `AudioOutputUnitStart` and `AudioOutputUnitStop` are not in the 10.9 SDK's AudioToolbox (10.9
+  keeps them in AudioUnit), so the link fails; and the product ships no audio or voice runtime,
+  whose 10.9 behaviour nobody has measured.
+- **Invariant kept:** the recap's film, captions and controls are upstream's; only the music is
+  absent, exactly as on Linux. `Cargo.lock` is unchanged, since Windows still takes `cpal`.
+- **When to reconsider:** when the product measures CoreAudio output on 10.9 and links AudioUnit
+  for it, or when upstream drops the recap.
+
+## 0022-sidebar-desktop-actions-unavailable.patch
+
+- **What:** `codex-rs/tui/src/sidebar_file.rs` compiles out `LocalFile::perform`'s macOS body, so
+  macOS takes upstream's existing fallback for other platforms: the sidebar's "open" and "show in
+  Finder" report "Desktop actions unavailable".
+- **Why:** Codex 0.179.0's macOS body opens files only in apps at modern-macOS paths
+  (`/System/Applications/Preview.app` and the like), which 10.9 does not have, and its NSURL,
+  NSWorkspace and NSNumber sends have receivers Drydock cannot close without reviewed evidence
+  rows, so the strict Objective-C proof fails.
+- **Invariant kept:** the sidebar, its previews and its action labels are upstream's; only
+  performing an action is unavailable, through upstream's own message.
+- **When to reconsider:** when Drydock can draft evidence rows, or a user asks for show-in-Finder
+  on 10.9: write the rows and restore at least the reveal action.

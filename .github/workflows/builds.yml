@@ -586,19 +586,22 @@ jobs:
             selected "$CX_NEXT"
             v="$("$codex" --version)"
             [ "$v" = "codex-cli $CX_CODEX" ] || { echo "after the update, codex --version printed '$v'"; exit 1; }
-            # the daemon's update: its updater runs the package's installer in the daemon's guarded
-            # mode (CODEX_INSTALL_DAEMON_ONLY, CODEX_INSTALL_IF_LATEST), as a scheduled update does,
-            # moves the daemon's root to the second build and restarts the running daemon into it
+            # codex update then updates the background server: the daemon's updater runs the package's
+            # installer in the daemon's guarded mode (CODEX_INSTALL_DAEMON_ONLY, CODEX_INSTALL_IF_LATEST),
+            # as a scheduled update does, moves the daemon's root to the second build and restarts the
+            # running daemon into it
+            case "$out" in
+              *"running daemon was restarted"*) ;;
+              *) echo "codex update did not restart the running daemon"; exit 1 ;;
+            esac
+            daemon_selected "$CX_NEXT"
+            # so the daemon's own update finds it current and leaves it running
             status=0; out="$("$codex" app-server daemon update 2>&1)" || status=$?
             printf '%s\n' "$out"
             [ "$status" -eq 0 ] || { echo "codex app-server daemon update exited $status"; exit 1; }
             case "$out" in
-              *'"status":"updated"'*) ;;
-              *) echo "codex app-server daemon update did not update the daemon"; exit 1 ;;
-            esac
-            case "$out" in
-              *"running daemon was restarted"*) ;;
-              *) echo "codex app-server daemon update did not restart the running daemon"; exit 1 ;;
+              *'"status":"noUpdate"'*) ;;
+              *) echo "codex app-server daemon update did not find the daemon current"; exit 1 ;;
             esac
             daemon_selected "$CX_NEXT"
             out="$("$codex" app-server daemon version)"
