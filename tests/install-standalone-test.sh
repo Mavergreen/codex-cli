@@ -5,6 +5,8 @@
 #          against SHA256SUMS, unpacks it under ~/.local/share/codex-cli, points current at it and
 #          ~/.local/bin/codex at current's launcher, with no sudo. A newer release replaces the older,
 #          a mismatched archive changes nothing, and a ~/.local/bin/codex of someone else's is left alone.
+#          When codex does not resolve to this install it prints a PATH line and the optional shared
+#          /usr/local/bin/codex recipe, which this test runs under a fake root.
 set -eu
 . "$(dirname "$0")/lib/harness.sh"
 h_setup
@@ -76,7 +78,10 @@ printf 'someone else\n' > "$LINK"
 run
 h_assert_eq 0 "$rc" "installs beside a foreign ~/.local/bin/codex"
 h_assert_eq "someone else" "$(cat "$LINK")" "the foreign file is left alone"
-h_assert_contains "$(cat "$H/out")" "$LINK is not a link this installer made" "and says so"
+h_assert_contains "$(cat "$H/out")" "Leaving $LINK alone." "and says so"
+h_assert_contains "$(cat "$H/out")" "export PATH='$SHARE/current/bin'" "PATH bypasses a foreign launcher"
+h_assert_contains "$(tail -n 1 "$H/out")" "Run '$SHARE/current/bin/codex'" "a direct command bypasses the foreign file"
+rm "$LINK"
 
 H_RECEIPT=""
 run
@@ -104,6 +109,65 @@ h_assert_eq 0 "$rc" "with the pkg installed, the archive installs anyway ($(cat 
 h_assert_eq "codex-cli-20261129.1" "$(readlink "$SHARE/current")" "with the pkg installed, current names the release"
 h_assert_contains "$(cat "$H/out")" "Codex CLI for Mavericks: $PKGNOTE" "with the pkg installed, it says so and how to update it"
 h_assert_absent "$H/run.log" "with the pkg installed, no sudo"
+rm -rf "$H/root"
+
+# PATH: with ~/.local/bin first, codex resolves to this install and nothing more is said
+# platform: sh keeps an assignment before a function call, so PATH is saved and restored around it
+saved_path="$PATH"; PATH="$HOME/.local/bin:$PATH"; run; PATH="$saved_path"
+h_assert_eq "Codex CLI for Mavericks: done. Run codex; its first run downloads Codex." "$(tail -n 1 "$H/out")" "the short command when codex resolves to this install"
+case "$(cat "$H/out")" in *"sudo "*) h_assert_eq "no shared command" "$(cat "$H/out")" "no extra instructions when PATH works" ;; esac
+
+# without it, a copyable PATH line and the optional shared launcher
+run
+out="$(cat "$H/out")"
+h_assert_contains "$out" 'export PATH="$HOME/.local/bin:$PATH"' "a missing directory gets a copyable PATH command"
+h_assert_contains "$out" 'Run ~/.local/bin/codex directly' "can run without editing PATH"
+h_assert_contains "$out" 'Alternatively, create /usr/local/bin/codex for all users.' "offers the shared launcher"
+h_assert_eq "README's export line" "$(grep -qxF 'export PATH="$HOME/.local/bin:$PATH"' "$H_REPO/README.md" && echo "README's export line")" "README shows the same PATH line"
+
+# spec: packaging/install.sh shared_instructions -- run the printed command under a fake root, then use the
+#       same launcher as different accounts
+mkdir -p "$H/root"
+shared="$H/root/usr/local/bin/codex"
+recipe="$(printf '%s\n' "$out" | sed -n '/^sudo .*mkdir/,/^CODEX$/p')"
+h_assert_contains "$recipe" '/usr/local/bin/codex' "the recipe creates /usr/local/bin/codex"
+[ -n "$recipe" ] || exit 1
+printf '%s\n' "$recipe" | sed 's|/usr/local|./usr/local|g; s|^sudo ||; s|&& sudo |\&\& |' > "$H/create"
+(cd "$H/root" && sh "$H/create") || exit 1
+h_assert_ok test -x "$shared"
+h_assert_eq "launcher 20261129.1 --version" "$("$shared" --version)" "the current account runs its standalone install"
+other="$H/other user"
+mkdir -p "$other"
+rc=0; HOME="$other" "$shared" 2>"$H/error" || rc=$?
+h_assert_eq 1 "$rc" "an account with no install fails clearly"
+install_command="$(sed -n '/^curl .*install[.]sh | sh$/p' "$H_REPO/README.md")"
+h_assert_eq "$install_command" "$(tail -n 1 "$H/error")" "it gives that account the README's install command on stderr"
+h_assert_eq "/usr/local/mavergreen/bin/codex" "$(printf '%s\n' "$recipe" | sed -n 's/^pkg=//p')" "the fallback is the pkg's codex"
+fakepkg="$H/fakepkg"
+printf '#!/bin/sh\nprintf "pkg <%%s> <%%s>\\n" "$1" "$2"\nexit 37\n' > "$fakepkg"
+chmod +x "$fakepkg"
+sed "s|^pkg=.*|pkg='$fakepkg'|" "$shared" > "$H/shared-pkg"
+rc=0; result="$(HOME="$other" sh "$H/shared-pkg" 'a b' '*')" || rc=$?
+h_assert_eq 37 "$rc" "the package's exit status survives"
+h_assert_eq 'pkg <a b> <*>' "$result" "a second account reaches the package with its arguments intact"
+# the launcher exactly as printed, so the installer recognizes it
+printf '%s\n' "$recipe" | sed -n '/^#!\/bin\/sh$/,/^exit 1$/p' > "$shared"
+PATH="$H/root/usr/local/bin:$saved_path"; run; PATH="$saved_path"
+h_assert_eq "Codex CLI for Mavericks: done. Run codex; its first run downloads Codex." "$(tail -n 1 "$H/out")" "the shared launcher already reaches this install"
+rc=0; out="$(sh "$I" 2>&1)" || rc=$?
+h_assert_contains "$out" "The shared /usr/local/bin/codex already exists." "an existing shared launcher is named, not offered again"
+rm "$shared"
+ln -s "$H/untouched" "$shared"
+rc=0; (cd "$H/root" && sh "$H/create") 2>/dev/null || rc=$?
+h_assert_fails test "$rc" = 0
+h_assert_absent "$H/untouched" "the recipe never follows a dangling link"
+rm "$shared"
+printf 'mine\n' > "$shared"
+rc=0; out="$(sh "$I" 2>&1)" || rc=$?
+h_assert_contains "$out" "Move the existing /usr/local/bin/codex aside first" "a foreign shared command is flagged"
+rc=0; (cd "$H/root" && sh "$H/create") 2>/dev/null || rc=$?
+h_assert_fails test "$rc" = 0
+h_assert_eq "mine" "$(cat "$shared")" "the recipe refuses to overwrite a shared command"
 rm -rf "$H/root"
 
 for _args in --standalone -pkg "--pkg --pkg" "--pkg extra"; do
