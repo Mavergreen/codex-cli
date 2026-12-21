@@ -43,6 +43,19 @@ try 2026.10.20 2026.10.21; passes "a newer day passes"
 try 2026.10.20 2026.11.01; passes "a newer month passes"
 try 2026.10.20 2027.01.01; passes "a newer year passes"
 try 2026.10.08 2026.10.09; passes "zero-padded fields compare numerically, not as octal"
+# a same-day hotfix release is YYYY.MM.DD.N, newer than YYYY.MM.DD and older than the next day
+try 2026.10.20 2026.10.20.2; passes "a hotfix of the pinned day passes"
+try 2026.10.20 2026.10.21.1; passes "a hotfix of a later day passes"
+try 2026.10.20 2026.10.19.9
+h_assert_eq 1 "$rc" "a hotfix of an earlier day exits 1"
+h_assert_eq "codex: AquaTransport 2026.10.19.9 is too old; Codex needs 2026.10.20 or newer. Get it from $URL" "$err" "an earlier day's hotfix is too old"
+try 2026.11.24.2 2026.11.24; h_assert_eq 1 "$rc" "the plain day is older than its hotfix"
+try 2026.11.24.2 2026.11.24.1; h_assert_eq 1 "$rc" "an earlier hotfix is older"
+try 2026.11.24.2 2026.11.24.2; passes "an equal hotfix passes"
+try 2026.11.24.2 2026.11.24.3; passes "a later hotfix passes"
+try 2026.11.24.9 2026.11.24.10; passes "hotfix numbers compare numerically"
+try 2026.11.24.2 2026.11.25; passes "the next day passes a hotfix pin"
+try 2026.11.24.2 2027.01.01; passes "a later year passes a hotfix pin"
 
 try unreleased 2030.01.01
 h_assert_eq 1 "$rc" "an unreleased pin exits 1 even with a newer receipt"
@@ -50,16 +63,16 @@ h_assert_eq "codex: this codex-cli package needs an AquaTransport release that d
 try unreleased ""
 h_assert_eq "codex: this codex-cli package needs an AquaTransport release that does not exist yet" "$err" "unreleased wins over a missing receipt"
 
-for bad in 2026.9.21 20260921 2026-09-21 v2026.09.21 2026.09.21.1 2026.09 abc; do
+for bad in 2026.9.21 20260921 2026-09-21 v2026.09.21 2026.09 2026.09.21. 2026.09.21.x 2026.09.21.1.1 2026.09.21.-1 abc; do
   try 2026.10.20 "$bad"
   h_assert_eq 1 "$rc" "receipt '$bad' exits 1"
-  h_assert_eq "codex: AquaTransport version '$bad' is not YYYY.MM.DD" "$err" "malformed receipt '$bad' is named"
+  h_assert_eq "codex: AquaTransport version '$bad' is not YYYY.MM.DD or YYYY.MM.DD.N" "$err" "malformed receipt '$bad' is named"
   try "$bad" 2026.10.20
   h_assert_eq 1 "$rc" "pin '$bad' exits 1"
-  h_assert_eq "codex: the AquaTransport minimum '$bad' in $PIN is not YYYY.MM.DD or unreleased" "$err" "malformed pin '$bad' is named"
+  h_assert_eq "codex: the AquaTransport minimum '$bad' in $PIN is not YYYY.MM.DD, YYYY.MM.DD.N or unreleased" "$err" "malformed pin '$bad' is named"
 done
 try "" 2026.10.20
-h_assert_eq "codex: the AquaTransport minimum '' in $PIN is not YYYY.MM.DD or unreleased" "$err" "an empty pin is malformed"
+h_assert_eq "codex: the AquaTransport minimum '' in $PIN is not YYYY.MM.DD, YYYY.MM.DD.N or unreleased" "$err" "an empty pin is malformed"
 
 rm "$PIN"
 CODEX_AQUATRANSPORT_VERSION=2026.10.20; export CODEX_AQUATRANSPORT_VERSION

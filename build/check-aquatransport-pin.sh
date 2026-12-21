@@ -1,7 +1,7 @@
 #!/bin/sh
 # platform: host-agnostic
 #   usage: check-aquatransport-pin.sh [--allow-unreleased]
-#          components/aquatransport/min-version names, as YYYY.MM.DD, the oldest Wowfunhappy
+#          components/aquatransport/min-version names, as YYYY.MM.DD (or YYYY.MM.DD.N, a same-day hotfix), the oldest Wowfunhappy
 #          AquaTransport release with the TLS fixes Codex's native-tls needs. Until that
 #          release exists it holds "unreleased", which this check refuses, so a package built from
 #          that pin never reaches users. With --allow-unreleased it checks only that the pin is
@@ -28,9 +28,10 @@ case "$PIN" in
       exit 1
     }
     echo "check-aquatransport-pin: the pin is unreleased" >&2 ;;
-  [0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9])
+  # a same-day hotfix release is YYYY.MM.DD.N
+  [0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]|[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9].[1-9]|[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9].[1-9][0-9])
     echo "check-aquatransport-pin: the package needs AquaTransport $PIN or newer" >&2 ;;
   *)
-    echo "check-aquatransport-pin: components/aquatransport/min-version is '$PIN', not YYYY.MM.DD or unreleased" >&2
+    echo "check-aquatransport-pin: components/aquatransport/min-version is '$PIN', not YYYY.MM.DD, YYYY.MM.DD.N or unreleased" >&2
     exit 1 ;;
 esac

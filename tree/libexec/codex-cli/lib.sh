@@ -136,23 +136,35 @@ cx_require_aquatransport() {
   [ -f "$_cx_pf" ] || cx_die "missing $_cx_pf"
   _cx_min="$(tr -d '[:space:]' < "$_cx_pf")"
   [ "$_cx_min" != unreleased ] || cx_die "this codex-cli package needs an AquaTransport release that does not exist yet"
-  cx_is_date "$_cx_min" || cx_die "the AquaTransport minimum '$_cx_min' in $_cx_pf is not YYYY.MM.DD or unreleased"
+  cx_aq_key "$_cx_min" >/dev/null || cx_die "the AquaTransport minimum '$_cx_min' in $_cx_pf is not YYYY.MM.DD, YYYY.MM.DD.N or unreleased"
   if [ "${CODEX_AQUATRANSPORT_VERSION+set}" = set ]; then
     _cx_have="$CODEX_AQUATRANSPORT_VERSION"
   else
     _cx_have="$(pkgutil --pkg-info Wowfunhappy.AquaTransport 2>/dev/null | sed -n 's/^version: *//p' | head -n 1)"
   fi
   [ -n "$_cx_have" ] || cx_die "AquaTransport is not installed; Codex needs it for TLS on this Mac. Get it from $_cx_url"
-  cx_is_date "$_cx_have" || cx_die "AquaTransport version '$_cx_have' is not YYYY.MM.DD"
-  # YYYYMMDD with the dots dropped orders the same as the fields compared one by one
-  if [ "$(printf %s "$_cx_have" | tr -d .)" -lt "$(printf %s "$_cx_min" | tr -d .)" ]; then
+  cx_aq_key "$_cx_have" >/dev/null || cx_die "AquaTransport version '$_cx_have' is not YYYY.MM.DD or YYYY.MM.DD.N"
+  # a same-day hotfix (Wowfunhappy's YYYY.MM.DD.N) is newer than its day and older than the next
+  if cx_aq_older "$_cx_have" "$_cx_min"; then
     cx_die "AquaTransport $_cx_have is too old; Codex needs $_cx_min or newer. Get it from $_cx_url"
   fi
 }
 
-cx_is_date() {
+# cx_aq_key VERSION: an AquaTransport version, YYYY.MM.DD or a same-day hotfix YYYY.MM.DD.N, as the
+# two numbers "YYYYMMDD N" (N is 0 for a plain date), which compare field by field; fails on any other form
+cx_aq_key() {
   case "$1" in
-    [0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]) return 0 ;;
+    [0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]) _cx_k_n=0 ;;
+    [0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9].*) _cx_k_n="${1#???????????}" ;;
     *) return 1 ;;
   esac
+  case "$_cx_k_n" in ''|*[!0-9]*) return 1 ;; esac
+  _cx_k_d="${1%"${1#??????????}"}"
+  printf '%s %s\n' "$(printf %s "$_cx_k_d" | tr -d .)" "$_cx_k_n"
+}
+
+# cx_aq_older A B: A, an AquaTransport version, is older than B; both already passed cx_aq_key
+cx_aq_older() {
+  set -- $(cx_aq_key "$1") $(cx_aq_key "$2")
+  [ "$1" -lt "$3" ] || { [ "$1" -eq "$3" ] && [ "$2" -lt "$4" ]; }
 }

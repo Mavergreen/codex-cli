@@ -22,6 +22,12 @@ gate() {
   [ "$output" = "check-aquatransport-pin: the package needs AquaTransport 2026.10.20 or newer" ]
 }
 
+@test "a same-day hotfix pin passes" {
+  run gate 2026.11.24.2
+  [ "$status" -eq 0 ]
+  [ "$output" = "check-aquatransport-pin: the package needs AquaTransport 2026.11.24.2 or newer" ]
+}
+
 @test "unreleased is refused, saying why" {
   run gate unreleased
   [ "$status" -eq 1 ]
@@ -34,10 +40,10 @@ gate() {
 }
 
 @test "malformed pins are refused, naming the value, even when unreleased is allowed" {
-  for bad in 2026.9.21 20260921 2026-09-21 v2026.09.21 2026.09.21.1 abc ""; do
+  for bad in 2026.9.21 20260921 2026-09-21 v2026.09.21 2026.09.21. 2026.09.21.x 2026.09.21.1.1 abc ""; do
     run gate "$bad" --allow-unreleased
     [ "$status" -eq 1 ]
-    [ "$output" = "check-aquatransport-pin: components/aquatransport/min-version is '$bad', not YYYY.MM.DD or unreleased" ]
+    [ "$output" = "check-aquatransport-pin: components/aquatransport/min-version is '$bad', not YYYY.MM.DD, YYYY.MM.DD.N or unreleased" ]
   done
 }
 

@@ -19,6 +19,19 @@
 note() { printf 'Codex CLI for Mavericks: %s\n' "$*"; }
 die() { printf 'Codex CLI for Mavericks: ERROR: %s\n' "$*" >&2; exit 1; }
 usage() { printf 'usage: install.sh [--pkg]\n' >&2; exit 2; }
+# aq_key VERSION: an AquaTransport version, YYYY.MM.DD or a same-day hotfix YYYY.MM.DD.N, as the two
+# numbers "YYYYMMDD N" (N is 0 for a plain date); fails on any other form.
+# spec: tree/libexec/codex-cli/lib.sh cx_aq_key -- the same parse; tests hold both to the same versions
+aq_key() {
+  case "$1" in
+    [0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]) aqn=0 ;;
+    [0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9].*) aqn="${1#???????????}" ;;
+    *) return 1 ;;
+  esac
+  case "$aqn" in ''|*[!0-9]*) return 1 ;; esac
+  aqd="${1%"${1#??????????}"}"
+  printf '%s %s\n' "$(printf %s "$aqd" | tr -d .)" "$aqn"
+}
 
 install_standalone() {
   case "${HOME-}" in /*[!/.]*) ;; *) die "HOME must be an absolute path other than / (it is '${HOME-}')" ;; esac
@@ -163,13 +176,12 @@ main() {
   aqhave="$(PATH="$PATH:/usr/sbin" pkgutil --pkg-info Wowfunhappy.AquaTransport 2>/dev/null | sed -n 's/^version: *//p' | head -n 1)"
   aqneed="Codex needs AquaTransport $aqmin or newer for TLS on this Mac: get it from $aqurl, install it, then run this again"
   [ -n "$aqhave" ] || die "AquaTransport is not installed. $aqneed"
-  case "$aqhave" in
-    [0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]) ;;
-    *) die "AquaTransport version '$aqhave' is not YYYY.MM.DD. $aqneed" ;;
-  esac
-  # YYYYMMDD with the dots dropped orders the same as the fields compared one by one
-  [ "$(printf %s "$aqhave" | tr -d .)" -ge "$(printf %s "$aqmin" | tr -d .)" ] ||
+  # a same-day hotfix (Wowfunhappy's YYYY.MM.DD.N) is newer than its day and older than the next
+  aqhk="$(aq_key "$aqhave")" || die "AquaTransport version '$aqhave' is not YYYY.MM.DD or YYYY.MM.DD.N. $aqneed"
+  set -- $aqhk $(aq_key "$aqmin")
+  if [ "$1" -lt "$3" ] || { [ "$1" -eq "$3" ] && [ "$2" -lt "$4" ]; }; then
     die "AquaTransport $aqhave is too old. $aqneed"
+  fi
 
   install_$mode
 }

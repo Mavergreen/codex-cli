@@ -135,7 +135,7 @@ h_assert_eq "" "$log" "no AquaTransport installs nothing"
 h_assert_eq "" "$(cat "$H/curl.log")" "no AquaTransport fetches nothing"
 h_assert_eq "" "$(tmp_left)" "no AquaTransport leaves no temp dir"
 
-for _old in 2026.10.24 2026.09.30 2025.12.31; do
+for _old in 2026.10.24 2026.10.24.3 2026.09.30 2025.12.31; do
   fresh; H_RECEIPT=$_old; run; H_RECEIPT=2026.10.25
   h_assert_eq 1 "$rc" "AquaTransport $_old stops the install"
   h_assert_eq "Codex CLI for Mavericks: ERROR: AquaTransport $_old is too old. Codex needs AquaTransport 2026.10.25 or newer for TLS on this Mac: get it from $URL, install it, then run this again" "$out" "AquaTransport $_old says it is too old"
@@ -144,9 +144,9 @@ done
 
 fresh; H_RECEIPT=garbage; run; H_RECEIPT=2026.10.25
 h_assert_eq 1 "$rc" "an unreadable AquaTransport version stops the install"
-h_assert_contains "$out" "AquaTransport version 'garbage' is not YYYY.MM.DD" "names the unreadable version"
+h_assert_contains "$out" "AquaTransport version 'garbage' is not YYYY.MM.DD or YYYY.MM.DD.N" "names the unreadable version"
 
-for _new in 2026.10.26 2026.11.01 2027.01.01; do
+for _new in 2026.10.25.2 2026.10.26 2026.11.24.2 2027.01.01; do
   fresh; H_RECEIPT=$_new; run; H_RECEIPT=2026.10.25
   h_assert_eq 0 "$rc" "AquaTransport $_new is new enough: $out"
 done

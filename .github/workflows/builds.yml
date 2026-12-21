@@ -505,7 +505,10 @@ jobs:
             aq="$(pkgutil --pkg-info Wowfunhappy.AquaTransport | sed -n 's/^version: *//p')"
             aqmin="$(tr -d '[:space:]' < components/aquatransport/min-version)"
             echo "the guest has AquaTransport $aq; the package needs $aqmin or newer"
-            [ "$(printf %s "$aq" | tr -d .)" -ge "$(printf %s "$aqmin" | tr -d .)" ] || { echo "the guest's AquaTransport $aq is older than the pin $aqmin: the Mavericks VM image (Mavergreen/mavericks-vm) must carry at least the pinned release"; exit 1; }
+            # YYYY.MM.DD or a same-day hotfix YYYY.MM.DD.N, as "YYYYMMDD N" (tree/libexec/codex-cli/lib.sh cx_aq_key)
+            aqk() { _d="${1%"${1#??????????}"}"; _n="${1#??????????}"; _n="${_n#.}"; printf '%s %s\n' "$(printf %s "$_d" | tr -d .)" "${_n:-0}"; }
+            set -- $(aqk "$aq") $(aqk "$aqmin")
+            { [ "$1" -gt "$3" ] || { [ "$1" -eq "$3" ] && [ "$2" -ge "$4" ]; }; } || { echo "the guest's AquaTransport $aq is older than the pin $aqmin: the Mavericks VM image (Mavergreen/mavericks-vm) must carry at least the pinned release"; exit 1; }
             ed=/usr/local/mavergreen/ed25519/bin
             pub=/usr/local/mavergreen/codex-cli/share/codex-cli/ed25519_key.pub
             ch="$PWD/channel"
