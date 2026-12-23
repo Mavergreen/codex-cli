@@ -1,0 +1,1 @@
+The installer and the launcher it offers for all users now honour XDG_DATA_HOME; if you set it, re-run the installer.

@@ -2,7 +2,8 @@
 # platform: macOS-only -- drives packaging/install.sh with 10.9's curl, tar and shasum
 #   usage: sh tests/install-standalone-test.sh
 #          The README's default one-liner: from a file:// release tree it fetches the latest archive, checks it
-#          against SHA256SUMS, unpacks it under ~/.local/share/codex-cli, points current at it and
+#          against SHA256SUMS, unpacks it under ~/.local/share/codex-cli ($XDG_DATA_HOME/codex-cli when that is
+#          absolute), points current at it and
 #          ~/.local/bin/codex at current's launcher, with no sudo. A newer release replaces the older,
 #          a mismatched archive changes nothing, and a ~/.local/bin/codex of someone else's is left alone.
 #          When codex does not resolve to this install it prints a PATH line and the optional shared
@@ -80,7 +81,8 @@ h_assert_eq 0 "$rc" "installs beside a foreign ~/.local/bin/codex"
 h_assert_eq "someone else" "$(cat "$LINK")" "the foreign file is left alone"
 h_assert_contains "$(cat "$H/out")" "Leaving $LINK alone." "and says so"
 h_assert_contains "$(cat "$H/out")" "export PATH='$SHARE/current/bin'" "PATH bypasses a foreign launcher"
-h_assert_contains "$(tail -n 1 "$H/out")" "Run '$SHARE/current/bin/codex'" "a direct command bypasses the foreign file"
+h_assert_contains "$(tail -n 2 "$H/out")" "Run '$SHARE/current/bin/codex'" "a direct command bypasses the foreign file"
+h_assert_eq "Codex CLI for Mavericks: Its first run downloads Codex." "$(tail -n 1 "$H/out")" "and says what the first run does"
 rm "$LINK"
 
 H_RECEIPT=""
@@ -114,7 +116,8 @@ rm -rf "$H/root"
 # PATH: with ~/.local/bin first, codex resolves to this install and nothing more is said
 # platform: sh keeps an assignment before a function call, so PATH is saved and restored around it
 saved_path="$PATH"; PATH="$HOME/.local/bin:$PATH"; run; PATH="$saved_path"
-h_assert_eq "Codex CLI for Mavericks: done. Run codex; its first run downloads Codex." "$(tail -n 1 "$H/out")" "the short command when codex resolves to this install"
+h_assert_eq "Codex CLI for Mavericks: done. Run codex.
+Codex CLI for Mavericks: Its first run downloads Codex." "$(tail -n 2 "$H/out")" "the short command when codex resolves to this install"
 case "$(cat "$H/out")" in *"sudo "*) h_assert_eq "no shared command" "$(cat "$H/out")" "no extra instructions when PATH works" ;; esac
 
 # without it, a copyable PATH line and the optional shared launcher
@@ -153,7 +156,8 @@ h_assert_eq 'pkg <a b> <*>' "$result" "a second account reaches the package with
 # the launcher exactly as printed, so the installer recognizes it
 printf '%s\n' "$recipe" | sed -n '/^#!\/bin\/sh$/,/^exit 1$/p' > "$shared"
 PATH="$H/root/usr/local/bin:$saved_path"; run; PATH="$saved_path"
-h_assert_eq "Codex CLI for Mavericks: done. Run codex; its first run downloads Codex." "$(tail -n 1 "$H/out")" "the shared launcher already reaches this install"
+h_assert_eq "Codex CLI for Mavericks: done. Run codex.
+Codex CLI for Mavericks: Its first run downloads Codex." "$(tail -n 2 "$H/out")" "the shared launcher already reaches this install"
 rc=0; out="$(sh "$I" 2>&1)" || rc=$?
 h_assert_contains "$out" "The shared /usr/local/bin/codex already exists." "an existing shared launcher is named, not offered again"
 rm "$shared"
@@ -178,5 +182,22 @@ for _args in --standalone -pkg "--pkg --pkg" "--pkg extra"; do
 done
 h_assert_eq "codex-cli-20261129.1" "$(readlink "$SHARE/current")" "refused arguments change nothing"
 h_assert_absent "$H/run.log" "refused arguments run no sudo"
+
+# spec: shipyard scripts/templates/shared-launcher.sh -- the archive goes where the shared launcher looks:
+#       $XDG_DATA_HOME/codex-cli when it is absolute, else ~/.local/share/codex-cli
+release 20261130.1
+rm -rf "$H/xdg"
+saved_xdg="${XDG_DATA_HOME-}"; export XDG_DATA_HOME="$H/xdg"; run
+out="$(cat "$H/out")"
+h_assert_eq 0 "$rc" "an install with an absolute XDG_DATA_HOME succeeds ($out)"
+h_assert_eq "codex-cli-20261130.1" "$(readlink "$H/xdg/codex-cli/current" || :)" "an absolute XDG_DATA_HOME holds the archive"
+h_assert_eq "$H/xdg/codex-cli/current/bin/codex" "$(readlink "$LINK")" "~/.local/bin/codex goes through XDG_DATA_HOME"
+h_assert_eq "codex-cli-20261129.1" "$(readlink "$SHARE/current")" "and ~/.local/share/codex-cli is left as it was"
+printf '%s\n' "$out" | sed -n '/^sudo .*mkdir/,/^CODEX$/p' | sed -n '/^#!\/bin\/sh$/,/^exit 1$/p' > "$H/xdg-launcher"
+h_assert_eq "launcher 20261130.1 --version" "$(sh "$H/xdg-launcher" --version 2>&1)" "the shared launcher looks in XDG_DATA_HOME too"
+export XDG_DATA_HOME=relative/xdg; run
+h_assert_eq "codex-cli-20261130.1" "$(readlink "$SHARE/current")" "a relative XDG_DATA_HOME is ignored"
+h_assert_eq "launcher 20261130.1 --version" "$(sh "$H/xdg-launcher" --version 2>&1)" "and so is it by the shared launcher"
+if [ -n "$saved_xdg" ]; then XDG_DATA_HOME="$saved_xdg"; else unset XDG_DATA_HOME; fi
 
 h_done

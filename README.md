@@ -10,7 +10,7 @@ Well, actually, it's just a script named `codex` that fetches and installs our l
 curl -fsSL https://github.com/Mavergreen/codex-cli/releases/latest/download/install.sh | sh
 ```
 
-That installs the standalone archive in your home directory, as you, with no `sudo`: it unpacks under `~/.local/share/codex-cli` and links `~/.local/bin/codex`. Run it again to update. With the pkg installed too, it still installs the archive, and says so.
+That installs the standalone archive in your home directory, as you, with no `sudo`: it unpacks under `~/.local/share/codex-cli` (`$XDG_DATA_HOME/codex-cli` when `XDG_DATA_HOME` is set to an absolute path) and links `~/.local/bin/codex`. Run it again to update. With the pkg installed too, it still installs the archive, and says so.
 
 Run `~/.local/bin/codex` directly, or use the command the installer prints if that path is taken. If `codex` is missing or runs something else, put the new launcher first for this Terminal session with
 
