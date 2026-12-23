@@ -217,7 +217,7 @@ when that state differs from the newest build of the same Codex version on the c
 build number is the next one for that version; a dispatch with `rebuild` always takes the next.
 `build/channel-json.sh` writes the metadata, and `build/channel-publish.sh` signs and uploads
 (below). It refuses a build older than one already on the channel, and a same-numbered build
-whose metadata differs.
+whose metadata differs. This repo signs and publishes the channel itself, from `.github/workflows/builds.yml`, not through shipyard, which has no machinery for a builds channel yet; when it does, the channel moves to it.
 
 **Retention.** After each publish, `build/channel-prune.sh` keeps a build if it is one of the newest
 10 builds, the last build of one of the newest 30 `major.minor`s, or the last build of a minor
@@ -326,7 +326,6 @@ a Codex bump updates it here along with the DIGEST in `components/codex/version`
 
 ## Conformance deviations
 
-- builds-channel: Codex builds are signed and published to this repo's codex-builds release by build/channel-publish.sh from .github/workflows/builds.yml, not by shipyard, until shipyard has machinery for a builds channel
 - unpinned:build/channel-publish.sh: before it publishes a build whose metadata names a min-pkg, it reads this repo's own Latest release, because the check is that the pkg the build needs is already offered to users, which only the newest release can say; a pin would be the very staleness it guards against. Reconsider if shipyard's builds-channel machinery takes over that check
 - unpinned:packaging/install.sh: the shared launcher it prints tells an account without codex-cli to run the latest installer, so a new user gets the current release; it fetches nothing itself. Reconsider if the README pins the install command
 
