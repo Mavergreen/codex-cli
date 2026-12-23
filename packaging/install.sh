@@ -5,7 +5,8 @@
 #          By default it installs or updates Codex CLI for Mavericks from its standalone archive, the
 #          latest release's codex-cli-<version>-macos-x86_64.tar.gz, checked against that release's
 #          SHA256SUMS, as the user and with no sudo. It is unpacked into
-#          ~/.local/share/codex-cli/codex-cli-<version>, current points at it, and ~/.local/bin/codex at
+#          ~/.local/share/codex-cli/codex-cli-<version> ($XDG_DATA_HOME, when absolute, in place of
+#          ~/.local/share), current points at it, and ~/.local/bin/codex at
 #          current's launcher, which downloads Codex on first run. The older release is removed. Nothing
 #          outside the home directory changes, and the archive bundles what Codex requires.
 #          With --pkg it instead installs or updates rg, ed25519, computer-use-macosx, agent-command-shims and Codex CLI for
@@ -33,56 +34,85 @@ aq_key() {
   printf '%s %s\n' "$(printf %s "$aqd" | tr -d .)" "$aqn"
 }
 
+mg_cmd=codex mg_name='Codex CLI' mg_dir=codex-cli mg_repo=Mavergreen/codex-cli
+mg_first_run='Its first run downloads Codex.'
 # spec: tests/install-standalone-test.sh -- this text runs as the caller, never the installer.
+# spec: shipyard scripts/templates/shared-launcher.sh begin -- the shared-launcher region; change the template, then run "sh $SHIPYARD_SCRIPTS/shared-launcher-splice.sh <this file>", never edit it here
+# spec: shipyard tests/shared-launcher-test.sh -- the product defines note() and sets mg_cmd, mg_name, mg_dir and mg_repo (mg_first_run optional) before calling these.
 shared_launcher() {
-  cat <<'LAUNCHER'
+  sed -e "s|@CMD@|$mg_cmd|g" -e "s|@NAME@|$mg_name|g" -e "s|@DIR@|$mg_dir|g" -e "s|@REPO@|$mg_repo|g" <<'LAUNCHER'
 #!/bin/sh
-case ${HOME-} in
-  /*) archive=$HOME/.local/share/codex-cli/current/bin/codex ;;
-  *) archive= ;;
+case ${XDG_DATA_HOME-} in
+  /*) data=$XDG_DATA_HOME ;;
+  *) case ${HOME-} in /*) data=$HOME/.local/share ;; *) data= ;; esac ;;
 esac
-if [ -n "$archive" ] && [ -f "$archive" ] && [ -x "$archive" ]; then
+archive=$data/@DIR@/current/bin/@CMD@
+if [ -n "$data" ] && [ -f "$archive" ] && [ -x "$archive" ]; then
   exec "$archive" "$@"
 fi
-pkg=/usr/local/mavergreen/bin/codex
+pkg=/usr/local/mavergreen/bin/@CMD@
 if [ -f "$pkg" ] && [ -x "$pkg" ]; then exec "$pkg" "$@"; fi
-echo 'codex: To install Codex CLI for Mavericks in this account, run' >&2
-echo 'curl -fsSL https://github.com/Mavergreen/codex-cli/releases/latest/download/install.sh | sh' >&2
+echo '@CMD@: To install @NAME@ for Mavericks in this account, run' >&2
+echo 'curl -fsSL https://github.com/@REPO@/releases/latest/download/install.sh | sh' >&2
 exit 1
 LAUNCHER
 }
 
-# spec: mavergreen-claude-code packaging/install.sh shared_instructions -- the same offer, for codex
 shared_instructions() {
-  shared="${MAVERGREEN_INSTALL_ROOT-}/usr/local/bin/codex"
+  shared="${MAVERGREEN_INSTALL_ROOT-}/usr/local/bin/$mg_cmd"
   if [ -f "$shared" ] && [ -x "$shared" ] && shared_launcher | cmp -s - "$shared"; then
-    note 'The shared /usr/local/bin/codex already exists. It prefers the current account’s standalone install over the package.'
+    note "The shared /usr/local/bin/$mg_cmd already exists. It prefers the current account’s standalone install over the package."
     return
   fi
-  note 'Alternatively, create /usr/local/bin/codex for all users. It runs the current account’s standalone install or falls back to the system package.'
+  note "Alternatively, create /usr/local/bin/$mg_cmd for all users. It runs the current account’s standalone install or falls back to the system package."
   case ":$PATH:" in
     *:/usr/local/bin:*) ;;
-    *) note 'Your PATH also omits /usr/local/bin, so use /usr/local/bin/codex directly.' ;;
+    *) note "Your PATH also omits /usr/local/bin, so use /usr/local/bin/$mg_cmd directly." ;;
   esac
   if [ -e "$shared" ] || [ -L "$shared" ]; then
-    note 'Move the existing /usr/local/bin/codex aside first if you intend to replace it.'
+    note "Move the existing /usr/local/bin/$mg_cmd aside first if you intend to replace it."
   fi
-  # spec: tests/install-standalone-test.sh -- create the destination exclusively, including when an existing link is dangling.
-  cat <<'COMMAND'
+  # spec: shipyard tests/shared-launcher-test.sh -- create the destination exclusively, including when an existing link is dangling.
+  mg_end="$(printf '%s' "$mg_cmd" | tr '[:lower:]-' '[:upper:]_')"
+  sed -e "s|@CMD@|$mg_cmd|g" -e "s|@END@|$mg_end|g" <<'COMMAND'
 sudo /bin/mkdir -p /usr/local/bin && sudo /usr/bin/perl -MFcntl=:DEFAULT -e '
   umask 022;
-  sysopen(F, "/usr/local/bin/codex", O_WRONLY|O_CREAT|O_EXCL, 0755) or die "$!\n";
+  sysopen(F, "/usr/local/bin/@CMD@", O_WRONLY|O_CREAT|O_EXCL, 0755) or die "$!\n";
   print F <STDIN> or die "$!\n";
   close F or die "$!\n";
-' <<'CODEX'
+' <<'@END@'
 COMMAND
   shared_launcher
-  echo CODEX
+  printf '%s\n' "$mg_end"
 }
+
+# spec: shipyard tests/shared-launcher-test.sh -- report_path TARGET LINK SHARE: done when PATH finds the installation, its link or the shared launcher; else the link left alone, or off PATH.
+report_path() {
+  selected="$(command -v "$mg_cmd" || :)"
+  if [ "$selected" = "$1" ] || { [ "$selected" = "$2" ] && [ "$(readlink "$2" 2>/dev/null || :)" = "$1" ]; } ||
+    { [ "$selected" = "${MAVERGREEN_INSTALL_ROOT-}/usr/local/bin/$mg_cmd" ] && shared_launcher | cmp -s - "$selected"; }; then
+    note "done. Run $mg_cmd."
+  elif [ "$(readlink "$2" 2>/dev/null || :)" != "$1" ]; then
+    note "Leaving $2 alone. Put this installation first in this shell with"
+    printf '%s\n' "export PATH='$(printf '%s' "$3/current/bin" | sed "s/'/'\\\\''/g")':\"\$PATH\""
+    shared_instructions
+    note "Run '$(printf '%s' "$1" | sed "s/'/'\\\\''/g")'"
+  else
+    note "Run ~/.local/bin/$mg_cmd directly, or put it first in this shell with"
+    printf '%s\n' 'export PATH="$HOME/.local/bin:$PATH"'
+    shared_instructions
+  fi
+  [ -z "${mg_first_run-}" ] || note "$mg_first_run"
+}
+# spec: shipyard scripts/templates/shared-launcher.sh end
 
 install_standalone() {
   case "${HOME-}" in /*[!/.]*) ;; *) die "HOME must be an absolute path other than / (it is '${HOME-}')" ;; esac
-  share="$HOME/.local/share/codex-cli"
+  # spec: shipyard scripts/templates/shared-launcher.sh -- the shared launcher looks for current in the same place
+  case "${XDG_DATA_HOME-}" in
+    /*) share="$XDG_DATA_HOME/codex-cli" ;;
+    *) share="$HOME/.local/share/codex-cli" ;;
+  esac
   link="$HOME/.local/bin/codex"
 
   mkdir -p "$share" "$(dirname "$link")"
@@ -133,22 +163,7 @@ install_standalone() {
   if [ -f "${MAVERGREEN_INSTALL_ROOT-}/usr/local/mavergreen/codex-cli/mavergreen.plist" ]; then
     note "the codex-cli pkg is also installed; its updater keeps it current, and install.sh --pkg updates it here"
   fi
-  # spec: mavergreen-claude-code packaging/install.sh install_standalone -- say how to reach this install
-  selected="$(command -v codex || :)"
-  if [ "$selected" = "$target" ] || { [ "$selected" = "$link" ] && [ "$(readlink "$link" 2>/dev/null || :)" = "$target" ]; } ||
-    { [ "$selected" = "${MAVERGREEN_INSTALL_ROOT-}/usr/local/bin/codex" ] && shared_launcher | cmp -s - "$selected"; }; then
-    note "done. Run codex; its first run downloads Codex."
-  elif [ "$(readlink "$link" 2>/dev/null || :)" != "$target" ]; then
-    note "Leaving $link alone. Put this installation first in this shell with"
-    printf '%s\n' "export PATH='$(printf '%s' "$share/current/bin" | sed "s/'/'\\\\''/g")':\"\$PATH\""
-    shared_instructions
-    note "Run '$(printf '%s' "$target" | sed "s/'/'\\\\''/g")'; its first run downloads Codex."
-  else
-    note 'Run ~/.local/bin/codex directly, or put it first in this shell with'
-    printf '%s\n' 'export PATH="$HOME/.local/bin:$PATH"'
-    shared_instructions
-    note "Its first run downloads Codex."
-  fi
+  report_path "$target" "$link" "$share"
 }
 
 install_pkg() {
