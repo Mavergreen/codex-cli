@@ -6,7 +6,7 @@
 #              binaries, the manifest, the link map, the evidence, the reports and the recorded strict
 #              runs), so nothing analyzed has changed since;
 #            - both strict runs that proof recorded (reports/NAME.status) exited 0: a blocking send or
-#              cannot-measure in either binary blocks publication;
+#              cannot-measure that no reviewed objc-api record excuses, in either binary, blocks publication;
 #            - the manifest says the build linked a released Recaulk provider (a development one never
 #              ships, whatever BUILD_ID says);
 #            - each TARBALL (packaging/build-codex-package.sh's) holds exactly the proven codex,
@@ -36,6 +36,7 @@ sh "$HERE/objc-build-evidence.sh" --check "$MODE" ||
 for f in "$ART/codex" "$ART/codex-code-mode-host" "$ART/build-manifest" "$OBJC/linkmaps/codex.map" \
          "$OBJC/evidence/codex.generated.json" "$OBJC/evidence/codex.json" \
          "$OBJC/evidence/codex-code-mode-host.generated.json" "$OBJC/evidence/codex-code-mode-host.json" \
+         "$OBJC/evidence/codex.exceptions" "$OBJC/evidence/codex-code-mode-host.exceptions" \
          "$OBJC/reports/codex.objc-compat.json" "$OBJC/reports/codex-code-mode-host.objc-compat.json"; do
   awk -v p=" $f" 'substr($0, 65) == p { found = 1 } END { exit !found }' "$OBJC/identity" ||
     refuse "the $MODE proof does not list $f: run build/objc-build-evidence.sh $MODE again"

@@ -20,6 +20,10 @@
 #            evidence/codex-code-mode-host{.generated,.resolved,}.json
 #                                           the same for the code-mode host, which links no provider (no link
 #                                           map, no mapping), with objc/HOST/codex-code-mode-host-reviewed-evidence.json
+#            evidence/codex.exceptions, evidence/codex-code-mode-host.exceptions
+#                                           build/objc-exceptions.sh's list of the reviewed objc-api records
+#                                           INGREDIENTS.md declares for each binary, which its strict run gets
+#                                           as the compat guard's does; empty when there are none
 #            reports/codex.objc-compat.json, reports/codex-code-mode-host.objc-compat.json
 #                                           scripts/objc-compat.sh --mode strict for each binary on its own
 #                                           evidence; codex with the provider it linked and its receipt. Each
@@ -32,9 +36,10 @@
 #            identity                       SHA-256 of every input and output above, the manifest and the
 #                                           provider's archive and declaration
 #          HOST is build/objc-reviewed-dir.sh's answer for this build host: rows bind its symbols.
-#          Nothing here classifies an API: every verdict is shipyard's. Every run starts from an empty
+#          Nothing here classifies an API: every verdict is Drydock's, less the reviewed records above. Every run starts from an empty
 #          evidence/ and reports/ (shipyard never replaces a report), so nothing stale survives it.
-#          --check rehashes everything identity names and fails if any byte moved since: run it
+#          --check rehashes everything identity names, reads the declared objc-api records again, and
+#          fails if any byte or record moved since: run it
 #          immediately before the proof is used (build/compat-guard.sh does).
 #          The prepared tree must be the one build-manifest says the build compiled (source_tree_sha256,
 #          by drydock-objc's digest), else exit 4: a citation is checked against the bytes the compiler read.
@@ -85,6 +90,13 @@ if [ "$CHECK" = yes ]; then
   # a reviewed-evidence file added since the proof was written is a change too
   for r in "$REVIEWED" "$REVIEWED_HOST"; do
     [ ! -f "$r" ] || grep -q " $r\$" "$OBJC/identity" || { echo "objc-build-evidence: $r is newer than the proof" >&2; moved=1; }
+  done
+  # an excuse declared, withdrawn or reworded in INGREDIENTS.md since is a change too: the recorded runs
+  # were measured with the old list
+  for name in codex codex-code-mode-host; do
+    now=$(sh "$HERE/objc-exceptions.sh" "$name") || { moved=1; continue; }
+    [ -f "$OBJC/evidence/$name.exceptions" ] && [ "$now" = "$(cat "$OBJC/evidence/$name.exceptions")" ] || {
+      echo "objc-build-evidence: the objc-api records INGREDIENTS.md declares for $name changed since its proof" >&2; moved=1; }
   done
   [ "$moved" = 0 ] || exit 1
   echo "objc-build-evidence: the $MODE proof still describes these bytes" >&2
@@ -205,6 +217,9 @@ EOF
   [ "$name" != codex ] || [ -z "$RECEIPT" ] || set -- "$@" --source-receipt "$RECEIPT"
   set -- "$@" --source-root "$SOURCE" --crate-sources "$CRATES" --sdk-root "$SDK"
   set -- "$@" --dsym "$DSYMS/$name.dSYM"
+  exceptions="$OBJC/evidence/$name.exceptions"
+  sh "$HERE/objc-exceptions.sh" "$name" > "$exceptions" || fail "cannot read the objc-api records INGREDIENTS.md declares for $name"
+  [ ! -s "$exceptions" ] || set -- "$@" --exceptions "$exceptions"
   rc=0
   sh "$SHIPYARD_SCRIPTS/objc-compat.sh" "$@" 2> "$OBJC/reports/$name.stderr" || rc=$?
   case "$rc" in
@@ -220,9 +235,14 @@ for f in "$ART/codex" "$ART/codex-code-mode-host" "$ART/build-manifest" "$MAP" \
          "$DSYMS/codex.dSYM/Contents/Resources/DWARF/codex" "$DSYMS/codex-code-mode-host.dSYM/Contents/Resources/DWARF/codex-code-mode-host" "$ARCHIVE" "$DECL" "$GEN" "$EV" "$GENH" "$EVH" ${RES:+"$RES"} ${RESH:+"$RESH"} \
          "$OBJC/reports/codex.objc-compat.json" "$OBJC/reports/codex-code-mode-host.objc-compat.json" \
          "$OBJC/reports/codex.status" "$OBJC/reports/codex-code-mode-host.status" \
+         "$OBJC/evidence/codex.exceptions" "$OBJC/evidence/codex-code-mode-host.exceptions" \
          ${REVIEWED:+"$REVIEWED"} ${REVIEWED_HOST:+"$REVIEWED_HOST"} ${RECEIPT:+"$RECEIPT"}; do
   [ ! -f "$f" ] || printf '%s %s\n' "$(sha "$f")" "$f"
 done > "$OBJC/identity.tmp"
+# the files those excuses rest on, once each: an edited record is a moved byte too
+cut -f1 "$OBJC/evidence/codex.exceptions" "$OBJC/evidence/codex-code-mode-host.exceptions" | sort -u > "$OBJC/excuses.tmp"
+while IFS= read -r f; do printf '%s %s\n' "$(sha "$f")" "$f"; done < "$OBJC/excuses.tmp" >> "$OBJC/identity.tmp"
+rm -f "$OBJC/excuses.tmp"
 # written whole or not at all: build/objc-publication-check.sh requires every line
 mv "$OBJC/identity.tmp" "$OBJC/identity"
 exit "$status"
