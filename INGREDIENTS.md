@@ -334,12 +334,12 @@ The items under "Deviations" are product facts, not exceptions to a family check
 
 ## Releasing
 
-Two streams are released from this repo, and no ordinary commit to `main` publishes anything else.
+Two streams are released from this repo, and no ordinary commit to `main` publishes anything else. A pull request is held to what `main` would decide for its merge (`release-decision.sh --as-main`): where the merge would cut a pkg, the pull request needs release notes and builds and tests that version (maintainer's choice, 2026-12-25: publish on push, as claude-code, pi and antigravity-cli do).
 
 | Stream | What | Version | Published by | Offered by |
 | --- | --- | --- | --- | --- |
 | Codex builds | one tarball per build, on the `codex-builds` channel | `<x.y.z>-mavericks.<N>` | `builds.yml`, when a push to `main` changes the build state (a merged bump of `components/codex/version`, `components/rust/version` or `components/clang-22/version`, or a merged change to `patches/*.patch` or `packaging/build-codex-package.sh`), or by dispatch | `codex` itself: the startup notice, `codex update`, and the daemon's background updates |
-| The pkg | the launcher, the installer, `requires` and the updater | `YYYYMMDD.N` | `release.yml`, by dispatch only | Sparkle |
+| The pkg | the launcher, the installer, `requires` and the updater | `YYYYMMDD.N` | `release.yml`, when shipyard's `release-decision.sh` says so: on a push to `main` that changes own code or a declared ingredient no release carries, on the nightly reconcile's dispatch, or by a `local_release` dispatch | Sparkle |
 
 A packaging-only release (a new `.N` of `UPSTREAM_VERSION`'s date, or a new date after bumping it):
 
