@@ -1,25 +1,25 @@
 diff --git a/codex-rs/sandboxing/src/seatbelt.rs b/codex-rs/sandboxing/src/seatbelt.rs
-index 90dc558..f70ea3a 100644
+index 1452018..2c22143 100644
 --- a/codex-rs/sandboxing/src/seatbelt.rs
 +++ b/codex-rs/sandboxing/src/seatbelt.rs
-@@ -262,12 +262,13 @@ fn unix_socket_policy(proxy: &ProxyPolicyInputs) -> String {
- 
-     for param in socket_params {
-         let key = unix_socket_path_param_key(param.index);
+@@ -236,12 +236,13 @@ fn unix_socket_policy(sockets: UnixDomainSocketPolicy) -> SeatbeltPolicy {
+     let mut path_parameters = Vec::with_capacity(paths.len());
+     for (index, path) in paths.into_values().enumerate() {
+         let name = format!("UNIX_SOCKET_PATH_{index}");
 -        // Use subpath so allowlists cover sockets created beneath approved directories.
 +        // Mavericks cannot filter Unix sockets by pathname. Keep them denied there;
 +        // newer systems retain the exact directory-scoped grants.
-         policy.push_str(&format!(
--            "(allow network-bind (local unix-socket (subpath (param \"{key}\"))))\n"
-+            "(if (defined? 'ipc-posix-name-prefix)\n  (allow network-bind (local unix-socket (subpath (param \"{key}\")))))\n"
+         rules.push_str(&format!(
+-            "(allow network-bind (local unix-socket (subpath (param \"{name}\"))))\n"
++            "(if (defined? 'ipc-posix-name-prefix)\n  (allow network-bind (local unix-socket (subpath (param \"{name}\")))))\n"
          ));
-         policy.push_str(&format!(
--            "(allow network-outbound (remote unix-socket (subpath (param \"{key}\"))))\n"
-+            "(if (defined? 'ipc-posix-name-prefix)\n  (allow network-outbound (remote unix-socket (subpath (param \"{key}\")))))\n"
+         rules.push_str(&format!(
+-            "(allow network-outbound (remote unix-socket (subpath (param \"{name}\"))))\n"
++            "(if (defined? 'ipc-posix-name-prefix)\n  (allow network-outbound (remote unix-socket (subpath (param \"{name}\")))))\n"
          ));
+         path_parameters.push(SeatbeltPathParameter { name, path });
      }
-     policy
-@@ -454,9 +455,16 @@ fn build_seatbelt_access_policy(
+@@ -424,9 +425,16 @@ fn build_seatbelt_access_policy(
          if access_kind == SeatbeltAccessKind::Write {
              // A sandboxed process must not be able to replace an authority
              // boundary that will be reused to build the next sandbox policy.
@@ -38,7 +38,7 @@ index 90dc558..f70ea3a 100644
          }
          let root_filter = match access_root.path_match {
              SeatbeltPathMatch::Literal => format!("(literal (param \"{root_param}\"))"),
-@@ -559,7 +567,7 @@ fn build_seatbelt_unreadable_glob_policy(unreadable_globs: &[String]) -> String
+@@ -540,7 +548,7 @@ fn build_seatbelt_unreadable_glob_policy(unreadable_globs: &[String]) -> String
                  };
                  let regex = regex.replace('"', "\\\"");
                  policy_components.push(format!(
@@ -47,7 +47,7 @@ index 90dc558..f70ea3a 100644
                  ));
              }
          }
-@@ -983,7 +991,11 @@ pub(crate) fn create_seatbelt_command_args_with_profile(
+@@ -960,7 +968,11 @@ pub(crate) fn create_seatbelt_command_args_with_profile(
              .map_err(|error| SeatbeltPreparationError::FileSystem(error.to_string()))?;
          policy_sections.push(daemon::protection_policy(&directory)?);
      }
@@ -60,16 +60,16 @@ index 90dc558..f70ea3a 100644
      policy_sections.push(deny_read_policy);
      // Renaming an allowed ancestor relocates its protected descendants past
      // their pathname carveouts. Keep these denies last so no broader allowance
-@@ -991,7 +1003,7 @@ pub(crate) fn create_seatbelt_command_args_with_profile(
+@@ -968,7 +980,7 @@ pub(crate) fn create_seatbelt_command_args_with_profile(
      policy_sections.extend(
-         protected_ancestor_params.iter().map(|(key, _)| {
+         protected_ancestor_params.iter().map(|SeatbeltPathParameter { name, .. }| {
              format!(
--                "(deny file-write-unlink (require-all (vnode-type DIRECTORY) (literal (param \"{key}\"))))"
-+                "(if (defined? 'sysctl-name)\n  (deny file-write-unlink (require-all (vnode-type DIRECTORY) (literal (param \"{key}\"))))\n  (deny file-write-unlink (literal (param \"{key}\"))))"
+-                "(deny file-write-unlink (require-all (vnode-type DIRECTORY) (literal (param \"{name}\"))))"
++                "(if (defined? 'sysctl-name)\n  (deny file-write-unlink (require-all (vnode-type DIRECTORY) (literal (param \"{name}\"))))\n  (deny file-write-unlink (literal (param \"{name}\"))))"
              )
          }),
      );
-@@ -1008,7 +1020,11 @@ pub(crate) fn create_seatbelt_command_args_with_profile(
+@@ -985,7 +997,11 @@ pub(crate) fn create_seatbelt_command_args_with_profile(
      // file-write* and file-ioctl. Even deny-default needs this explicit deny.
      // F_MAKECOMPRESSED = 80, F_TRANSFEREXTENTS = 110.
      if !resolved_filesystem_permissions.has_full_disk_write_access {

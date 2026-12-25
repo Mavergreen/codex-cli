@@ -217,7 +217,7 @@ when that state differs from the newest build of the same Codex version on the c
 build number is the next one for that version; a dispatch with `rebuild` always takes the next.
 `build/channel-json.sh` writes the metadata, and `build/channel-publish.sh` signs and uploads
 (below). It refuses a build older than one already on the channel, and a same-numbered build
-whose metadata differs.
+whose metadata differs. This repo signs and publishes the channel itself, from `.github/workflows/builds.yml`, not through shipyard, which has no machinery for a builds channel yet; when it does, the channel moves to it.
 
 **Retention.** After each publish, `build/channel-prune.sh` keeps a build if it is one of the newest
 10 builds, the last build of one of the newest 30 `major.minor`s, or the last build of a minor
@@ -326,7 +326,13 @@ a Codex bump updates it here along with the DIGEST in `components/codex/version`
 
 ## Conformance deviations
 
-- builds-channel: Codex builds are signed and published to this repo's codex-builds release by build/channel-publish.sh from .github/workflows/builds.yml, not by shipyard, until shipyard has machinery for a builds channel
+- self-upstream-exclude:patches/**: the patches change only the Codex build, which builds.yml publishes to the codex-builds channel; the pkg carries no Codex binary, so a Codex bump that rebases a patch must not cut a pkg. Reconsider if the pkg ever bakes in Codex
+- self-upstream-exclude:packaging/build-codex-package.sh: it packages the Codex build for the channel (build/build-id.sh's STATE), never the pkg. Reconsider if the pkg ever bakes in Codex
+- self-upstream-exclude:objc/**: the reviewed Objective-C evidence describes the Codex binaries on the channel, and Codex bumps refresh it; the pkg carries no Codex binary. Reconsider if the pkg ever bakes in Codex
+- objc-api:codex: evidence=objc/tail-excuses.json#curve25519_x25519base first refusal: indexed stack read (slot-offset); later sinks not evaluated; constant table read by s2n-bignum hand-written asm; prover limit; see drydock-objc(1) LIMITS
+- objc-api:codex: evidence=objc/tail-excuses.json#curve25519_x25519base_alt first refusal: indexed stack read (slot-offset); later sinks not evaluated; constant table read by s2n-bignum hand-written asm; prover limit; see drydock-objc(1) LIMITS
+- objc-api:codex: evidence=objc/tail-excuses.json#edwards25519_scalarmulbase first refusal: indexed stack read (slot-offset); later sinks not evaluated; constant table read by s2n-bignum hand-written asm; prover limit; see drydock-objc(1) LIMITS
+- objc-api:codex: evidence=objc/tail-excuses.json#edwards25519_scalarmulbase_alt first refusal: indexed stack read (slot-offset); later sinks not evaluated; constant table read by s2n-bignum hand-written asm; prover limit; see drydock-objc(1) LIMITS
 - unpinned:build/channel-publish.sh: before it publishes a build whose metadata names a min-pkg, it reads this repo's own Latest release, because the check is that the pkg the build needs is already offered to users, which only the newest release can say; a pin would be the very staleness it guards against. Reconsider if shipyard's builds-channel machinery takes over that check
 - unpinned:packaging/install.sh: the shared launcher it prints tells an account without codex-cli to run the latest installer, so a new user gets the current release; it fetches nothing itself. Reconsider if the README pins the install command
 
@@ -334,12 +340,12 @@ The items under "Deviations" are product facts, not exceptions to a family check
 
 ## Releasing
 
-Two streams are released from this repo, and no ordinary commit to `main` publishes anything else.
+Two streams are released from this repo, and no ordinary commit to `main` publishes anything else. A pull request is held to what `main` would decide for its merge (`release-decision.sh --as-main`): where the merge would cut a pkg, the pull request needs release notes and builds and tests that version (maintainer's choice, 2026-12-25: publish on push, as claude-code, pi and antigravity-cli do).
 
 | Stream | What | Version | Published by | Offered by |
 | --- | --- | --- | --- | --- |
 | Codex builds | one tarball per build, on the `codex-builds` channel | `<x.y.z>-mavericks.<N>` | `builds.yml`, when a push to `main` changes the build state (a merged bump of `components/codex/version`, `components/rust/version` or `components/clang-22/version`, or a merged change to `patches/*.patch` or `packaging/build-codex-package.sh`), or by dispatch | `codex` itself: the startup notice, `codex update`, and the daemon's background updates |
-| The pkg | the launcher, the installer, `requires` and the updater | `YYYYMMDD.N` | `release.yml`, by dispatch only | Sparkle |
+| The pkg | the launcher, the installer, `requires` and the updater | `YYYYMMDD.N` | `release.yml`, when shipyard's `release-decision.sh` says so: on a push to `main` that changes own code or a declared ingredient no release carries, on the nightly reconcile's dispatch, or by a `local_release` dispatch | Sparkle |
 
 A packaging-only release (a new `.N` of `UPSTREAM_VERSION`'s date, or a new date after bumping it):
 
