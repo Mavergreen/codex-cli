@@ -36,6 +36,7 @@ proof() {
   for n in codex codex-code-mode-host; do
     printf '{}\n' > "$OBJC/evidence/$n.json"
     printf '{}\n' > "$OBJC/evidence/$n.generated.json"
+    sh "$H_REPO/build/objc-exceptions.sh" "$n" > "$OBJC/evidence/$n.exceptions"
     printf '{"mode":"strict"}\n' > "$OBJC/reports/$n.objc-compat.json"
   done
   printf '%s\n' "$2" > "$OBJC/reports/codex.status"
@@ -43,6 +44,7 @@ proof() {
   for f in "$ART/codex" "$ART/codex-code-mode-host" "$ART/build-manifest" "$OBJC/linkmaps/codex.map" \
            "$OBJC/evidence/codex.json" "$OBJC/evidence/codex-code-mode-host.json" \
            "$OBJC/evidence/codex.generated.json" "$OBJC/evidence/codex-code-mode-host.generated.json" \
+           "$OBJC/evidence/codex.exceptions" "$OBJC/evidence/codex-code-mode-host.exceptions" \
            "$OBJC/reports/codex.objc-compat.json" "$OBJC/reports/codex-code-mode-host.objc-compat.json" \
            "$OBJC/reports/codex.status" "$OBJC/reports/codex-code-mode-host.status" \
            "$RD/codex-reviewed-evidence.json" "$RD/codex-code-mode-host-reviewed-evidence.json"; do
@@ -63,6 +65,24 @@ out="$(sh "$CHECK" cross 2>&1)" || true
 h_assert_contains "$out" "may be packaged" "a current, strict-clean proof of a released-provider build is accepted"
 TB="$(sh "$BP" "$ART" "$ID" "$H/channel")"
 h_assert_ok sh "$CHECK" cross "$TB"
+
+# rehash: identity vouches for the files as they are now, so only the check under test can refuse
+rehash() {
+  while read -r _ f; do printf '%s %s\n' "$(sha "$f")" "$f"; done < "$OBJC/identity" > "$OBJC/identity.new"
+  mv "$OBJC/identity.new" "$OBJC/identity"
+}
+# an excuse the proof was measured with is no longer declared, or was never recorded
+proof released 0 0
+printf '/withdrawn.json\tgone\ta withdrawn reason\n' >> "$OBJC/evidence/codex.exceptions"
+rehash
+refused "a record withdrawn since the proof" "objc-api records INGREDIENTS.md declares for codex changed" cross
+proof released 0 0
+: > "$OBJC/evidence/codex.exceptions"
+rehash
+refused "a record declared since the proof" "objc-api records INGREDIENTS.md declares for codex changed" cross
+proof released 0 0
+grep -v 'codex.exceptions$' "$OBJC/identity" > "$OBJC/identity.new" && mv "$OBJC/identity.new" "$OBJC/identity"
+refused "a proof that does not vouch for its excuses" "does not list" cross
 
 # the payload changed after it was analyzed
 proof released 0 0
