@@ -208,7 +208,7 @@ released
 
 @test "a relative or multi-line development prefix is refused" {
   fixture_prefix "$BATS_TEST_TMPDIR/staged"
-  (cd "$BATS_TEST_TMPDIR" && CODEX_DEV_RECAULK_PREFIX=staged run sh "$product/build/fetch-recaulk-objc.sh"; refused "the Recaulk prefix must be an absolute path")
+  (cd "$BATS_TEST_TMPDIR" && CODEX_DEV_RECAULK_PREFIX=staged run sh "$product/build/fetch-recaulk-objc.sh"; refused "the Recaulk prefix must be an absolute path") || false
   CODEX_DEV_RECAULK_PREFIX="$BATS_TEST_TMPDIR/staged
 /elsewhere" fetch
   refused "the Recaulk prefix holds a line break"
@@ -408,7 +408,7 @@ hook_binary() {
   rust_toolchain
   hook_args
   hook_workspace
-  (cd "$ws" && git apply "$PRODUCT_ROOT/patches/0015-code-mode-host-needs-foundation.patch")
+  (cd "$ws" && git apply "$PRODUCT_ROOT/patches/0015-code-mode-host-needs-foundation.patch") || false
   MAVERICKS_OBJC_LINK_ARGS_FILE="$args" run cargo_build
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   grep -qx -- -Wl,-needed_framework,Foundation "$links/codex_code_mode_host.args" || { cat "$links/codex_code_mode_host.args"; false; }

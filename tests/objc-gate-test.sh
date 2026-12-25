@@ -187,7 +187,7 @@ if [ -n "${CODEX_GATE_MODE:-}" ]; then
     fail "provenance changed the verdicts: exit $rc (unmutated $base_rc), ProtocolObject's UTF8String $(verdicts "$report" UTF8String ProtocolObject)"
   # tree COPY FILE TEXT: a copy of the prepared tree (hard links) whose FILE is replaced by its bytes plus TEXT
   tree() {
-    rm -rf "$1"; mkdir -p "$1"; ( cd "$TREE" && pax -rwl . "$1" )
+    rm -rf "$1"; mkdir -p "$1"; ( cd "$TREE" && pax -rwl . "$1" ) || exit 1
     cp "$TREE/$2" "$1/$2.new"; printf '%s\n' "$3" >> "$1/$2.new"; rm -f "$1/$2"; mv "$1/$2.new" "$1/$2"
   }
   digest() { sh "$SHIPYARD_SCRIPTS/objc-build-evidence.sh" --tree-digest-only --source-root "$1"; }
@@ -203,7 +203,7 @@ if [ -n "${CODEX_GATE_MODE:-}" ]; then
     *) fail "tree swapped under the evidence: exit $rc, codes $(codes "$report")" ;; esac
   # crate sources holding the cited crates (hard links), with one cited objc2 file changed
   mkdir -p "$T/c-cited"
-  for c in objc2-0.6.3 objc2-foundation-0.3.2 arboard-3.6.1; do mkdir "$T/c-cited/$c"; ( cd "$CRATES/$c" && pax -rwl . "$T/c-cited/$c" ); done
+  for c in objc2-0.6.3 objc2-foundation-0.3.2 arboard-3.6.1; do mkdir "$T/c-cited/$c"; ( cd "$CRATES/$c" && pax -rwl . "$T/c-cited/$c" ) || exit 1; done
   f="$T/c-cited/objc2-0.6.3/src/runtime/protocol_object.rs"
   cp "$f" "$f.new"; printf '%s\n' '// a crate bump that touches a cited file' >> "$f.new"; rm -f "$f"; mv "$f.new" "$f"
   guard "$T/m/codex/codex" CODEX_OBJC_BUILD_EVIDENCE="$EV" CODEX_OBJC_PROVIDER_PREFIX="$PFX" \

@@ -60,7 +60,7 @@ SH
 
 @test "refuses a pkg that SHA256SUMS does not list" {
   fake_release libcxx22 libcxx22 lib/libc++.1.dylib
-  (cd "$release" && printf '%s  other.pkg\n' "$(printf x | shasum -a 256 | cut -c1-64)" > SHA256SUMS)
+  (cd "$release" && printf '%s  other.pkg\n' "$(printf x | shasum -a 256 | cut -c1-64)" > SHA256SUMS) || false
   run sh "$PRODUCT_ROOT/build/fetch-clang-22.sh" libcxx22
   [ "$status" -ne 0 ]
   [[ "$output" == *"libcxx22-$version.pkg"* ]] || false

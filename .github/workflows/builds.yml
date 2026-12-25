@@ -670,3 +670,13 @@ jobs:
         run: |
           sh build/channel-publish.sh upload --repo Mavergreen/codex-cli --tag codex-builds \
             --dir "$RUNNER_TEMP/channel" --id "$ID" --verify-with tree/share/codex-cli/ed25519_key.pub
+
+  # spec: shipyard SKILL.md "The required gate" -- the one check branch protection needs for this workflow
+  required:
+    name: required (builds)
+    if: always()
+    needs: [parity-report, build-upstream-parity, on-mavericks, objc-refresh, scan, publish]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: Mavergreen/shipyard/.github/actions/required-gate@v1
+        with: { needs: "${{ toJSON(needs) }}" }

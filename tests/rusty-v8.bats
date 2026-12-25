@@ -38,7 +38,7 @@ $dir/$binding" ]
 }
 
 @test "rejects an asset the checksums file does not list" {
-  (cd "$release" && shasum -a 256 "$binding" > "$sums")
+  (cd "$release" && shasum -a 256 "$binding" > "$sums") || false
   run sh "$MAVERGREEN_ROOT/build/fetch-rusty-v8.sh" "$source_dir"
   [ "$status" -ne 0 ]
   [[ "$output" == *"$archive"* ]] || false
@@ -48,7 +48,7 @@ $dir/$binding" ]
 @test "rejects a checksum that is not all lowercase hex, wherever the bad digit is" {
   good=$(shasum -a 256 "$release/$archive" | awk '{ print $1 }')
   for bad in "Z${good#?}" "${good%?}Z" "$(printf '%s' "$good" | tr a-f A-F)"; do
-    (cd "$release" && { printf '%s  %s\n' "$bad" "$archive"; shasum -a 256 "$binding"; } > "$sums")
+    (cd "$release" && { printf '%s  %s\n' "$bad" "$archive"; shasum -a 256 "$binding"; } > "$sums") || false
     run sh "$MAVERGREEN_ROOT/build/fetch-rusty-v8.sh" "$source_dir"
     [ "$status" -eq 1 ] || { echo "accepted $bad"; return 1; }
     [[ "$output" == *"$sums does not list $archive"* ]] || false

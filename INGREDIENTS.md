@@ -335,7 +335,6 @@ a Codex bump updates it here along with the DIGEST in `components/codex/version`
 - objc-api:codex: evidence=objc/tail-excuses.json#edwards25519_scalarmulbase first refusal: indexed stack read (slot-offset); later sinks not evaluated; constant table read by s2n-bignum hand-written asm; prover limit; see drydock-objc(1) LIMITS
 - objc-api:codex: evidence=objc/tail-excuses.json#edwards25519_scalarmulbase_alt first refusal: indexed stack read (slot-offset); later sinks not evaluated; constant table read by s2n-bignum hand-written asm; prover limit; see drydock-objc(1) LIMITS
 - unpinned:build/channel-publish.sh: before it publishes a build whose metadata names a min-pkg, it reads this repo's own Latest release, because the check is that the pkg the build needs is already offered to users, which only the newest release can say; a pin would be the very staleness it guards against. Reconsider if shipyard's builds-channel machinery takes over that check
-- unpinned:packaging/install.sh: the shared launcher it prints tells an account without codex-cli to run the latest installer, so a new user gets the current release; it fetches nothing itself. Reconsider if the README pins the install command
 
 The items under "Deviations" are product facts, not exceptions to a family check.
 

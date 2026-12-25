@@ -96,7 +96,7 @@ make_archive() {
 
 @test "rejects an archive missing NOTICE" {
   tar -cf "$ARCHIVE" -C "$(dirname "$CODEX_ARTIFACT")" codex codex-code-mode-host build-manifest LICENSE
-  (cd "$(dirname "$ARCHIVE")" && shasum -a 256 "$(basename "$ARCHIVE")" > "$(basename "$CHECKSUM")")
+  (cd "$(dirname "$ARCHIVE")" && shasum -a 256 "$(basename "$ARCHIVE")" > "$(basename "$CHECKSUM")") || false
   run sh "$PRODUCT_ROOT/build/verify-artifact.sh" "$ARCHIVE" "$CHECKSUM" x86_64-apple-darwin
   [ "$status" -ne 0 ]
   [[ "$output" == *"LICENSE and NOTICE"* ]] || false
@@ -104,7 +104,7 @@ make_archive() {
 
 @test "rejects an archive missing codex-code-mode-host" {
   tar -cf "$ARCHIVE" -C "$(dirname "$CODEX_ARTIFACT")" codex build-manifest LICENSE NOTICE
-  (cd "$(dirname "$ARCHIVE")" && shasum -a 256 "$(basename "$ARCHIVE")" > "$(basename "$CHECKSUM")")
+  (cd "$(dirname "$ARCHIVE")" && shasum -a 256 "$(basename "$ARCHIVE")" > "$(basename "$CHECKSUM")") || false
   run sh "$PRODUCT_ROOT/build/verify-artifact.sh" "$ARCHIVE" "$CHECKSUM" x86_64-apple-darwin
   [ "$status" -ne 0 ]
 }
@@ -220,7 +220,7 @@ SPY
   #           the member silently and lists five. Skip unless the local tar lists it and succeeds.
   tar -tf "$ARCHIVE" > "$BATS_TEST_TMPDIR/listing" 2>/dev/null && grep -q '^\._codex$' "$BATS_TEST_TMPDIR/listing" ||
     skip "this host's tar folds AppleDouble members when listing, so it cannot list the ._codex member"
-  (cd "$(dirname "$ARCHIVE")" && shasum -a 256 "$(basename "$ARCHIVE")" > "$(basename "$CHECKSUM")")
+  (cd "$(dirname "$ARCHIVE")" && shasum -a 256 "$(basename "$ARCHIVE")" > "$(basename "$CHECKSUM")") || false
   run sh "$PRODUCT_ROOT/build/verify-artifact.sh" "$ARCHIVE" "$CHECKSUM" x86_64-apple-darwin
   [ "$status" -ne 0 ]
   [[ "$output" == *"exactly codex"* ]] || false

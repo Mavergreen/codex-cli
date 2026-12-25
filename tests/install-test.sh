@@ -261,7 +261,7 @@ h_assert_eq 0 "$rc" "an empty min-pkg installs without a plist ($out)"
 # executable and requires it, and it never needs the rg package to install
 repack() {
   # repack ID: re-tars $H/repack (the channel's build ID, extracted by unpack, then changed) and re-signs
-  (cd "$H/repack" && COPYFILE_DISABLE=1 tar -czf "$H/channel/codex-package-x86_64-apple-darwin-$1.tar.gz" codex-package.json bin codex-resources codex-path LICENSE NOTICE build-manifest)
+  (cd "$H/repack" && COPYFILE_DISABLE=1 tar -czf "$H/channel/codex-package-x86_64-apple-darwin-$1.tar.gz" codex-package.json bin codex-resources codex-path LICENSE NOTICE build-manifest) || exit 1
   _r_sha="$(shasum -a 256 "$H/channel/codex-package-x86_64-apple-darwin-$1.tar.gz" | awk '{print $1}')"
   sed "s/sha256:[0-9a-f]*/sha256:$_r_sha/" "$H/channel/codex-build-$1.json" > "$H/x.json"
   cp "$H/x.json" "$H/channel/codex-build-$1.json"
