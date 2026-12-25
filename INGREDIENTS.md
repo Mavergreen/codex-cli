@@ -326,6 +326,9 @@ a Codex bump updates it here along with the DIGEST in `components/codex/version`
 
 ## Conformance deviations
 
+- self-upstream-exclude:patches/**: the patches change only the Codex build, which builds.yml publishes to the codex-builds channel; the pkg carries no Codex binary, so a Codex bump that rebases a patch must not cut a pkg. Reconsider if the pkg ever bakes in Codex
+- self-upstream-exclude:packaging/build-codex-package.sh: it packages the Codex build for the channel (build/build-id.sh's STATE), never the pkg. Reconsider if the pkg ever bakes in Codex
+- self-upstream-exclude:objc/**: the reviewed Objective-C evidence describes the Codex binaries on the channel, and Codex bumps refresh it; the pkg carries no Codex binary. Reconsider if the pkg ever bakes in Codex
 - unpinned:build/channel-publish.sh: before it publishes a build whose metadata names a min-pkg, it reads this repo's own Latest release, because the check is that the pkg the build needs is already offered to users, which only the newest release can say; a pin would be the very staleness it guards against. Reconsider if shipyard's builds-channel machinery takes over that check
 - unpinned:packaging/install.sh: the shared launcher it prints tells an account without codex-cli to run the latest installer, so a new user gets the current release; it fetches nothing itself. Reconsider if the README pins the install command
 

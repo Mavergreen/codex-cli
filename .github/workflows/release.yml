@@ -130,7 +130,8 @@ jobs:
       # every other run only checks that the pin is well formed (on-mavericks still fails, saying why).
       - name: AquaTransport pin
         env:
-          PUBLISH: ${{ steps.ver.outputs.publish }}
+          # a pull request whose merge publishes is checked as strictly as that merge will be
+          PUBLISH: ${{ steps.ver.outputs.publish == 'yes' && 'yes' || needs.version-check.outputs.as_main_publish }}
         run: |
           set -eu
           if [ "$PUBLISH" = yes ]; then
@@ -324,7 +325,7 @@ jobs:
 
   scan:
     needs: [version-check, build]
-    if: always() && (needs.build.outputs.publish == 'yes' || needs.version-check.outputs.as_main_publish == 'yes')
+    if: always() && needs.build.result == 'success' && (needs.build.outputs.publish == 'yes' || needs.version-check.outputs.as_main_publish == 'yes')
     permissions:
       actions: read
       contents: read
