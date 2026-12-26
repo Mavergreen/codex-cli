@@ -1,7 +1,7 @@
 #!/bin/sh
 # platform: macOS-only -- pkgutil expands the pkg
 #   usage: fetch-release-pkg.sh NAME BASE-URL PKG STEM DIR PREFIX PROBE...
-#          The shared body of the Mavergreen release fetchers (fetch-rust.sh, fetch-clang-22.sh).
+#          The body of the Mavergreen release fetcher fetch-clang-22.sh.
 #          Verifies PKG against BASE-URL/SHA256SUMS, downloads it into DIR, and extracts the
 #          payload of its STEM-component.pkg under DIR/root -- never installed, so no root is
 #          needed and the build uses exactly the pinned product. Prints DIR/root/PREFIX once every
