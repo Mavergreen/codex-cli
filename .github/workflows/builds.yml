@@ -221,7 +221,28 @@ jobs:
           CARGO_BUILD_JOBS: 2
         run: |
           set -eu
-          ( while sleep 120; do df -h / /mnt | tail -n 2; free -m | sed -n 2,3p; done ) &
+          log="$RUNNER_TEMP/memory.log"; : > "$log"
+          # platform: a lost runner's log is never stored (run 51882871907 attempt 1), so passing builds have
+          #   to show how close they come: every 15 s, free memory, swap, the share of the last 10 s in which
+          #   every task was stalled on memory (/proc/pressure/memory), disk, and the biggest process.
+          sample() {
+            avail=$(awk '$1=="MemAvailable:"{print int($2/1024)}' /proc/meminfo)
+            swap=$(awk '$1=="SwapTotal:"{t=$2} $1=="SwapFree:"{f=$2} END{print int((t-f)/1024)}' /proc/meminfo)
+            stall=$(sed -n 's/^full avg10=\([0-9.]*\).*/\1/p' /proc/pressure/memory 2>/dev/null || :)
+            disk=$(df -m /mnt | awk 'END{print $4}')
+            top=$(ps -eo rss=,comm=,args= --sort=-rss | awk 'NR==1{c="";for(i=3;i<NF;i++)if($i=="--crate-name")c=":"$(i+1);printf "%s%s=%d",$2,c,$1/1024}')
+            echo "memory: avail=$avail swap=$swap stall=${stall:-unknown} disk=$disk top=$top"
+          }
+          ( while sleep 15; do sample | tee -a "$log" || :; done ) &
+          sampler=$!
+          peaks() {
+            kill "$sampler" 2>/dev/null || :
+            echo "memory extremes, in MB (stall in percent), of $(wc -l < "$log") samples:"
+            sort -t '=' -k2,2n "$log" | sed -n '1s/^memory:/least available:/p'
+            sort -t '=' -k3,3nr "$log" | sed -n '1s/^memory:/most swap:/p'
+            sort -t '=' -k4,4nr "$log" | sed -n '1s/^memory:/worst stall:/p'
+          }
+          trap 'peaks | tee -a "$GITHUB_STEP_SUMMARY" || :' EXIT
           sh build/build-codex.sh cross
 
       # spec: build/objc-build-evidence.sh -- binds shipyard's Objective-C proof to the exact bytes just
