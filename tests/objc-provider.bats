@@ -369,7 +369,8 @@ links_of() { grep -cx "$1" "$links/calls" || true; }
 # hook_binary: the patched build.rs compiled for this host, to run with chosen Cargo variables.
 hook_binary() {
   hook_source "$BATS_TEST_TMPDIR/hook"
-  "$rust/bin/rustc" --edition 2024 -o "$BATS_TEST_TMPDIR/hook/build-script" "$BATS_TEST_TMPDIR/hook/codex-rs/cli/build.rs"
+  # platform: rust 1.100.1-mavericks.18 refuses an installed clang22 newer than it knows as its default linker
+  "$rust/bin/rustc" --edition 2024 -C linker=cc -o "$BATS_TEST_TMPDIR/hook/build-script" "$BATS_TEST_TMPDIR/hook/codex-rs/cli/build.rs"
 }
 
 @test "the hook decides by the target, not the host: no provider arguments for another target" {
