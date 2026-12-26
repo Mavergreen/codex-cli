@@ -187,7 +187,7 @@ h_assert_eq "" "$(tmp_left)" "the temp dir is removed after a failure"
 fresh
 _d="$REL/codex-cli/releases/latest/download"
 printf 'payload old\n' > "$_d/codex-cli-0.163.0-mavericks.2.pkg"
-(cd "$_d" && shasum -a 256 codex-cli-0.163.0-mavericks.2.pkg >> SHA256SUMS)
+(cd "$_d" && shasum -a 256 codex-cli-0.163.0-mavericks.2.pkg >> SHA256SUMS) || exit 1
 run
 h_assert_eq 1 "$rc" "a release with two matching pkgs fails"
 h_assert_contains "$out" "codex-cli: its latest release lists 2" "the failure names the repo"

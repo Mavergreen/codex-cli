@@ -348,3 +348,13 @@ jobs:
       artifact: codex-cli
       product: codex-cli
       release-mode: ${{ needs.version-check.outputs.mode }}
+
+  # spec: shipyard SKILL.md "The required gate" -- the one check branch protection needs for this workflow
+  required:
+    name: required (release)
+    if: always()
+    needs: [version-check, build, on-mavericks, scan, publish]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: Mavergreen/shipyard/.github/actions/required-gate@v1
+        with: { needs: "${{ toJSON(needs) }}" }

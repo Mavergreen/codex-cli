@@ -21,7 +21,7 @@
 #                                           the same for the code-mode host, which links no provider (no link
 #                                           map, no mapping), with objc/HOST/codex-code-mode-host-reviewed-evidence.json
 #            evidence/codex.exceptions, evidence/codex-code-mode-host.exceptions
-#                                           build/objc-exceptions.sh's list of the reviewed objc-api records
+#                                           shipyard's objc-exceptions.sh list of the reviewed objc-api records
 #                                           INGREDIENTS.md declares for each binary, which its strict run gets
 #                                           as the compat guard's does; empty when there are none
 #            reports/codex.objc-compat.json, reports/codex-code-mode-host.objc-compat.json
@@ -94,7 +94,7 @@ if [ "$CHECK" = yes ]; then
   # an excuse declared, withdrawn or reworded in INGREDIENTS.md since is a change too: the recorded runs
   # were measured with the old list
   for name in codex codex-code-mode-host; do
-    now=$(sh "$HERE/objc-exceptions.sh" "$name") || { moved=1; continue; }
+    now=$(sh "$SHIPYARD_SCRIPTS/objc-exceptions.sh" "$MAVERICKS_ROOT" "$name") || { moved=1; continue; }
     [ -f "$OBJC/evidence/$name.exceptions" ] && [ "$now" = "$(cat "$OBJC/evidence/$name.exceptions")" ] || {
       echo "objc-build-evidence: the objc-api records INGREDIENTS.md declares for $name changed since its proof" >&2; moved=1; }
   done
@@ -218,7 +218,7 @@ EOF
   set -- "$@" --source-root "$SOURCE" --crate-sources "$CRATES" --sdk-root "$SDK"
   set -- "$@" --dsym "$DSYMS/$name.dSYM"
   exceptions="$OBJC/evidence/$name.exceptions"
-  sh "$HERE/objc-exceptions.sh" "$name" > "$exceptions" || fail "cannot read the objc-api records INGREDIENTS.md declares for $name"
+  sh "$SHIPYARD_SCRIPTS/objc-exceptions.sh" "$MAVERICKS_ROOT" "$name" > "$exceptions" || fail "cannot read the objc-api records INGREDIENTS.md declares for $name"
   [ ! -s "$exceptions" ] || set -- "$@" --exceptions "$exceptions"
   rc=0
   sh "$SHIPYARD_SCRIPTS/objc-compat.sh" "$@" 2> "$OBJC/reports/$name.stderr" || rc=$?

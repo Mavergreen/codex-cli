@@ -34,7 +34,7 @@ write_sums() {
 }
 
 @test "refuses a pkg that SHA256SUMS does not list" {
-  (cd "$release" && printf '%s  other.pkg\n' "$(printf x | shasum -a 256 | cut -c1-64)" > SHA256SUMS)
+  (cd "$release" && printf '%s  other.pkg\n' "$(printf x | shasum -a 256 | cut -c1-64)" > SHA256SUMS) || false
   run sh "$PRODUCT_ROOT/build/fetch-rust.sh"
   [ "$status" -ne 0 ]
   [[ "$output" == *"$pkg"* ]] || false

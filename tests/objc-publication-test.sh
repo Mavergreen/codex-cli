@@ -36,7 +36,7 @@ proof() {
   for n in codex codex-code-mode-host; do
     printf '{}\n' > "$OBJC/evidence/$n.json"
     printf '{}\n' > "$OBJC/evidence/$n.generated.json"
-    sh "$H_REPO/build/objc-exceptions.sh" "$n" > "$OBJC/evidence/$n.exceptions"
+    sh "$SHIPYARD_SCRIPTS/objc-exceptions.sh" "$H_REPO" "$n" > "$OBJC/evidence/$n.exceptions"
     printf '{"mode":"strict"}\n' > "$OBJC/reports/$n.objc-compat.json"
   done
   printf '%s\n' "$2" > "$OBJC/reports/codex.status"
@@ -139,6 +139,9 @@ before() {
   if [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]; then :; else
     echo "FAIL: builds.yml: '$1' (line ${a:-none}) must come before '$2' (line ${b:-none})" >&2; H_FAILS=$((H_FAILS+1)); fi
 }
+E=$(cat "$H_REPO/build/objc-build-evidence.sh")
+h_assert_contains "$E" 'objc-exceptions.sh" "$MAVERICKS_ROOT" "$name" > "$exceptions"' "the proof reads each binary's reviewed records"
+h_assert_contains "$E" 'set -- "$@" --exceptions "$exceptions"' "and hands them to its strict run"
 before "sh build/build-codex.sh cross" "sh build/objc-build-evidence.sh cross"
 before "sh build/objc-build-evidence.sh cross" "shipyard-cmake --preset x86_64"
 before "shipyard-ctest --preset x86_64" "sh build/objc-publication-check.sh cross"

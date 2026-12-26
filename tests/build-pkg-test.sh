@@ -73,7 +73,7 @@ h_assert_absent "$SAT/libexec/mavergreen" "the archive has no uninstall hook"
 h_assert_eq "$V" "$(cat "$SAT/share/codex-cli/version")" "the archive says its version"
 mkdir "$H/p1"
 pkgutil --expand "$H/d1/codex-cli-$V.pkg" "$H/p1/e"
-( cd "$H/p1" && mkdir root && cd root && gzip -dc < "$H/p1/e/codex-cli-component.pkg/Payload" | cpio -id 2>/dev/null )
+( cd "$H/p1" && mkdir root && cd root && gzip -dc < "$H/p1/e/codex-cli-component.pkg/Payload" | cpio -id 2>/dev/null ) || exit 1
 mkdir -p "$H/want/share/doc/codex-cli"
 cp -R "$R/tree/." "$H/want/"
 cp "$R/README.md" "$H/want/share/doc/codex-cli/README.md"
@@ -90,7 +90,7 @@ h_assert_eq 0 "$rc" "a tree/ with uncommitted changes still builds: $out"
 h_assert_contains "$out" "build-standalone: tree/ has uncommitted changes, which this archive leaves out (it stages tree/ as committed at HEAD)" "and warns that they are not in the archive, nor the pkg derived from it"
 mkdir "$H/x"
 pkgutil --expand "$H/d2/codex-cli-$V.pkg" "$H/x/e"
-( cd "$H/x" && mkdir root && cd root && gzip -dc < "$H/x/e/codex-cli-component.pkg/Payload" | cpio -id 2>/dev/null )
+( cd "$H/x" && mkdir root && cd root && gzip -dc < "$H/x/e/codex-cli-component.pkg/Payload" | cpio -id 2>/dev/null ) || exit 1
 h_assert_ok cmp -s "$H/committed-codex" "$H/x/root/usr/local/mavergreen/codex-cli/bin/codex"
 h_assert_absent "$H/x/root/usr/local/mavergreen/codex-cli/untracked" "an untracked file in tree/ stays out of the package"
 git -C "$R" checkout -q -- tree/bin/codex
