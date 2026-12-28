@@ -332,6 +332,7 @@ a Codex bump updates it here along with the DIGEST in `components/codex/version`
 
 ## Conformance deviations
 
+- self-upstream-exclude:diagnostics/mio-compat/**: these standalone probes test Mio wakeups on Mavericks. The launcher package neither builds nor ships them. Reconsider if the launcher build or package ever uses them.
 - self-upstream-exclude:patches/**: the patches change only the Codex build, which builds.yml publishes to the codex-builds channel; the pkg carries no Codex binary, so a Codex bump that rebases a patch must not cut a pkg. Reconsider if the pkg ever bakes in Codex
 - self-upstream-exclude:packaging/build-codex-package.sh: it packages the Codex build for the channel (build/build-id.sh's STATE), never the pkg. Reconsider if the pkg ever bakes in Codex
 - self-upstream-exclude:objc/**: the reviewed Objective-C evidence describes the Codex binaries on the channel, and Codex bumps refresh it; the pkg carries no Codex binary. Reconsider if the pkg ever bakes in Codex
