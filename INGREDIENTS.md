@@ -104,7 +104,7 @@ provider codex linked and its source receipt to the exact bytes, and records eac
 exit. The rows are Drydock's schema 2: each names its function by demangled path and lists the files
 it rests on, with their hashes, in the prepared tree (`tree:`), the crate sources (`crate:`) or the
 10.9 SDK (`sdk:`). Every build fills in their exact symbols and crate disambiguators from the binary
-(shipyard's `objc-resolve.sh`), and the analyzer hashes each cited file itself, in the tree
+(`drydock-objc resolve`), and the analyzer hashes each cited file itself, in the tree
 `build-manifest` says the build compiled (`source_tree_sha256`) and the crate sources it names
 (`crate_sources`). Each crate a row pins must be the version this build's Cargo.lock locked
 (`build/check-crate-pins.sh`), since the crate sources hold every version cargo has unpacked. So a
@@ -259,6 +259,12 @@ a Codex bump updates it here along with the DIGEST in `components/codex/version`
 
 ## Deviations
 
+- **Codex resolves with the link map.** Both resolution and strict analysis use the map
+  and object directories to check possible Objective-C references in undecoded bytes.
+  For the CLI, `build/objc-build-evidence.sh` calls the resolver from shipyard's
+  `fetch_drydock.sh` directly. Switch back to the host binary's wrapper once it accepts
+  these inputs. On 2026-12-27, `sh scripts/objc-resolve.sh --artifact x --reviewed y
+  --output z --link-map m` in shipyard v1.0.1289 printed usage and exited 2.
 - **Generic updater icon.** The updater passes `ALLOW_GENERIC` and ships no `.icns`: Codex's mark is
   OpenAI's, and this is an unofficial build that must not read as official. `updater/ICON-CREDIT.txt`
   says why and what ends the deviation, as mavergreen-rg does.
@@ -326,6 +332,7 @@ a Codex bump updates it here along with the DIGEST in `components/codex/version`
 
 ## Conformance deviations
 
+- self-upstream-exclude:diagnostics/mio-compat/**: these standalone probes test Mio wakeups on Mavericks. The launcher package neither builds nor ships them. Reconsider if the launcher build or package ever uses them.
 - self-upstream-exclude:patches/**: the patches change only the Codex build, which builds.yml publishes to the codex-builds channel; the pkg carries no Codex binary, so a Codex bump that rebases a patch must not cut a pkg. Reconsider if the pkg ever bakes in Codex
 - self-upstream-exclude:packaging/build-codex-package.sh: it packages the Codex build for the channel (build/build-id.sh's STATE), never the pkg. Reconsider if the pkg ever bakes in Codex
 - self-upstream-exclude:objc/**: the reviewed Objective-C evidence describes the Codex binaries on the channel, and Codex bumps refresh it; the pkg carries no Codex binary. Reconsider if the pkg ever bakes in Codex

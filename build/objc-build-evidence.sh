@@ -12,7 +12,7 @@
 #            evidence/codex.resolved.json   objc/HOST/codex-reviewed-evidence.json (Drydock's schema 2: rows
 #                                           name functions by path and the files they rest on by hash) with
 #                                           every row's symbols and every crate's disambiguator filled in from
-#                                           this codex by shipyard's objc-resolve.sh, when that file exists
+#                                           this codex by Drydock's resolver, when that file exists
 #            evidence/codex.json            that evidence, made schema 2, plus the source provenance (pinned
 #                                           revision, the patch series' SHA-256, the cargo command, recorded
 #                                           and never compared) and the resolved sections (crates, type map,
@@ -168,10 +168,29 @@ for r in ${REVIEWED:+"$REVIEWED"} ${REVIEWED_HOST:+"$REVIEWED_HOST"}; do
 done
 RES="$OBJC/evidence/codex.resolved.json"
 RESH="$OBJC/evidence/codex-code-mode-host.resolved.json"
+# spec: Drydock cli/drydock-objc.c -- resolve and analyze take the same link
+# inputs to check possible references in undecoded bytes against the objects.
+dirs=$(sh "$HERE/objc-object-dirs.sh" "$MAP" "$TARGET") || fail "cannot read the object directories from $MAP"
+run_objc() {
+  if [ "$1" = codex ]; then
+    shift
+    set -- "$@" --link-map "$MAP"
+    while IFS= read -r d; do [ -z "$d" ] || set -- "$@" --object-dir "$d"; done <<EOF
+$dirs
+EOF
+  else
+    shift
+  fi
+  "$@"
+}
+
 # spec: shipyard scripts/objc-resolve.sh (drydock-objc resolve) -- symbols and crate disambiguators come
 #       from the artifact on every build; a reviewed path naming no function, or several, is refused.
 if [ -n "$REVIEWED" ]; then
-  sh "$SHIPYARD_SCRIPTS/objc-resolve.sh" --artifact "$ART/codex" --reviewed "$REVIEWED" --dsym "$DSYMS/codex.dSYM" --output "$RES" ||
+  # See INGREDIENTS.md for the temporary direct call to shipyard's pinned resolver.
+  drydock=$(sh "$SHIPYARD_SCRIPTS/fetch_drydock.sh" "$SHIPYARD_SCRIPTS/../components/drydock") ||
+    fail "could not fetch the pinned Drydock"
+  run_objc codex "$drydock/bin/drydock-objc" resolve --artifact "$ART/codex" --reviewed "$REVIEWED" --dsym "$DSYMS/codex.dSYM" --output "$RES" ||
     fail "could not resolve $REVIEWED against $ART/codex"
 else RES=; fi
 if [ -n "$REVIEWED_HOST" ]; then
@@ -208,11 +227,7 @@ status=0
 for name in codex codex-code-mode-host; do
   set -- --artifact "$ART/$name" --root "$ART" --references "$REFS" --report "$OBJC/reports/$name.objc-compat.json" --mode strict
   if [ "$name" = codex ]; then
-    set -- "$@" --build-evidence "$EV" --provider-prefix "$PREFIX" --link-map "$MAP"
-    dirs=$(sh "$HERE/objc-object-dirs.sh" "$MAP" "$TARGET") || fail "cannot read the object directories from $MAP"
-    while IFS= read -r d; do [ -z "$d" ] || set -- "$@" --object-dir "$d"; done <<EOF
-$dirs
-EOF
+    set -- "$@" --build-evidence "$EV" --provider-prefix "$PREFIX"
   else set -- "$@" --build-evidence "$EVH"; fi
   [ "$name" != codex ] || [ -z "$RECEIPT" ] || set -- "$@" --source-receipt "$RECEIPT"
   set -- "$@" --source-root "$SOURCE" --crate-sources "$CRATES" --sdk-root "$SDK"
@@ -221,7 +236,7 @@ EOF
   sh "$SHIPYARD_SCRIPTS/objc-exceptions.sh" "$MAVERICKS_ROOT" "$name" > "$exceptions" || fail "cannot read the objc-api records INGREDIENTS.md declares for $name"
   [ ! -s "$exceptions" ] || set -- "$@" --exceptions "$exceptions"
   rc=0
-  sh "$SHIPYARD_SCRIPTS/objc-compat.sh" "$@" 2> "$OBJC/reports/$name.stderr" || rc=$?
+  run_objc "$name" sh "$SHIPYARD_SCRIPTS/objc-compat.sh" "$@" 2> "$OBJC/reports/$name.stderr" || rc=$?
   case "$rc" in
     0) echo "objc-build-evidence: $name: strict clean" >&2 ;;
     1) echo "objc-build-evidence: $name: strict blocking findings (reports/$name.objc-compat.json)" >&2; [ "$status" = 4 ] || status=1 ;;
