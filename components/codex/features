@@ -51,8 +51,10 @@ incremental_tools_legacy     works
 incremental_tools_legacy_gcp works
 instant_interrupt            works
 login_shell_package_path     works
+mcp_connection_sharing       works  one modern stdio process for matching launch directories within an app server
 mcp_lazy_stdio_startup       works
 mcp_oauth_refresh_coordination works  probably: the credential store is the Keychain, whose SecItem API 10.9 has
+mcp_shared_repl_cwd          works  tested the configured stdio server launch override and explicit cwd precedence
 mentions_v2                  works
 multi_agent                  works
 network_proxy                works  probably: its Seatbelt rules are among those patches 0006 and 0007 keep parseable on 10.9

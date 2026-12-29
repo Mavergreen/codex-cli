@@ -44,6 +44,37 @@ API support, these requests produced the following results.
 
 Use of these files in a model response remains UNVERIFIED.
 
+### MCP connection sharing and launch directories
+
+Run `codex app-server` with a local stdio server named `probe` that answers
+`server/discover` with version `2026-07-28`. Start two ephemeral threads with
+`thread/start` in directories A and B. Each directory has a distinct marker file.
+In each of two rounds, send both `mcpServer/tool/call` requests before reading
+either reply. The test tool returned its PID, a random per-process ID, call count,
+working directory, marker contents and the request tag.
+
+With the same launch directory and modern discovery, one process served all four
+calls with counts 1 through 4. With separate processes, each counted 1 and 2.
+All replies matched their request tags and directory markers. The app server
+left `config.toml` unchanged.
+
+| Launch configuration | Directories seen by the tool | Processes serving calls |
+| --- | --- | --- |
+| Defaults | A, B | 2 |
+| Both threads in A | A, A | 1 |
+| `--mcp-launch-cwd probe "$executable" "$shared"` matching the configured absolute command | shared, shared | 1 |
+| Matching override plus explicit server `cwd` set to fixed | fixed, fixed | 1 |
+| Override naming a different executable | A, B | 2 |
+| Matching override with `--disable mcp_shared_repl_cwd` | A, B | 2 |
+| Matching override with `--disable mcp_connection_sharing` | A, B | 2 |
+| Same as above with both threads in A | A, A | 2 |
+| Matching override with a legacy server returning method not found for discovery, then accepting `initialize` | shared, shared | 2 |
+
+For the process boundary check, start two separate `codex app-server` processes
+with the same test home and matching override. One call per process returned
+the shared marker and count 1 with distinct server IDs. Plugin-supplied servers
+and remote transports remain UNVERIFIED.
+
 ## Build
 
 | Symptom | Cause | Fix | Ingredient | Source |
