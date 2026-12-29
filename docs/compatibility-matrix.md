@@ -6,6 +6,44 @@ them. The native rows were measured on ultimate-hat (Mac OS X 10.9.5, x86_64) wi
 `sh build/build-codex.sh native`: on 2026-10-13 with Mavergreen/rust `1.95.0-mavericks.2`, and on
 2026-10-14 with `1.99.0-mavericks.2`.
 
+## Codex 0.180.0 feature checks
+
+On 2026-12-29 on ultimate-hat (10.9.5), the installed
+`0.180.0-mavericks.4` binary printed `codex-cli 0.180.0` for `--version`.
+Each check used a fresh directory for both `HOME` and `CODEX_HOME`.
+
+### Terminal pets
+
+In Mavericks WezTerm 20261221.010340-mavericks.15, run `codex --no-alt-screen`
+with a local provider, type `/pets` and press Enter. The picker showed
+“Select Pet”. Selecting Codex wrote `pet = "codex"` under `[tui]` in
+`config.toml`. After restarting with `/usr/bin/script -q frames codex --no-alt-screen`,
+the picker showed “Codex (current)”. Before reopening the picker, the terminal
+recording contained five distinct 192 × 208 PNG frames sent via Kitty graphics.
+Reassembling the base64 chunks and checking the PNG chunk CRCs succeeded.
+Choosing “Disable terminal pets” wrote `pet = "disabled"`.
+
+In an isolated tmux pane with `TERM=xterm-256color TERM_PROGRAM=Apple_Terminal`,
+`/pets` displayed “Pets unavailable” and explained the graphics requirement.
+On-screen rendering with the physical display awake and pet creation remain UNVERIFIED.
+
+### External agent memory import
+
+Run `codex app-server` over stdio with synthetic projects under
+`$HOME/.claude/projects`. Each had `memory/MEMORY.md` and `memory/extra.md`.
+For red and blue, a user entry in `session.jsonl` supplied a distinct absolute
+`cwd`. A third project had no session. After initialization with experimental
+API support, these requests produced the following results.
+
+| Request | Observed result |
+| --- | --- |
+| `externalAgentConfig/detect` with `includeHome: true` | The MEMORY item listed blue and red only. |
+| `externalAgentConfig/import` with that item restricted to red | The completion notification reported one success and no failures. Only red appeared under `memories_v2/extensions/external_agent_import/resources`. Both files matched byte for byte and `scope.json` held the correct `cwd`. |
+| Repeat detection | Only blue remained. |
+| Restart with `codex app-server --disable external_agent_memory_import`, detect and request blue | No MEMORY item. Import returned `-32600`, “external agent memory import is disabled”. |
+
+Use of these files in a model response remains UNVERIFIED.
+
 ## Build
 
 | Symptom | Cause | Fix | Ingredient | Source |

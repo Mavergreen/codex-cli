@@ -32,6 +32,7 @@ content_item_kinds           works
 daemon_auto_start            works  patches 0012 and 0013 keep the daemon on the Mavergreen channel
 deferred_tool_world_state    works
 enable_request_compression   works
+external_agent_memory_import works  selected project files and scope verified through app-server on 10.9.5
 fast_mode                    works
 goals                        works
 guardian_approval            works
@@ -55,6 +56,7 @@ mcp_oauth_refresh_coordination works  probably: the credential store is the Keyc
 mentions_v2                  works
 multi_agent                  works
 network_proxy                works  probably: its Seatbelt rules are among those patches 0006 and 0007 keep parseable on 10.9
+pets                         works  picker, persistence and image output verified with Mavericks WezTerm
 plugin_sharing               works
 plugins                      works
 prediction_preserve_parent_tools works
