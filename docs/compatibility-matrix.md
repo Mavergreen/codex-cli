@@ -75,6 +75,39 @@ with the same test home and matching override. One call per process returned
 the shared marker and count 1 with distinct server IDs. Plugin-supplied servers
 and remote transports remain UNVERIFIED.
 
+### Local and Cloud conversations
+
+With a signed-out test home on 10.9.5, `codex --no-alt-screen --cloud` exited 1
+with “Sign in with ChatGPT and reopen Codex to use Cloud.” Local startup with
+`codex --no-alt-screen` reached the composer. Using a loopback Responses fixture,
+I sent `RED_PROJECT`, used `/new` and sent `BLUE_PROJECT`. The replies were
+`REPLY_RED_END` and `REPLY_BLUE_END`. Filtering `/resume` for `RED_PROJECT`
+and pressing Enter restored the red prompt and reply.
+
+On the patched 0.180.0 native source at `cc8ab2ea`, the TUI tests used simulated
+backends. They covered late Cloud discovery with a local draft, switching while
+input was pending, restoring history, routing a draft to its destination, opening
+an archived task read-only and continuing after a backend disconnected. Switching
+against a live ChatGPT account remains UNVERIFIED.
+
+To build the test executable without running the whole suite, use
+`CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0 sh build/cargo-dev.sh test --locked --target x86_64-apple-darwin -p codex-tui --lib --no-run`.
+Use the resulting test executable as `$bin` in `codex-rs/tui`. Select the names below and run each with
+`INSTA_UPDATE=no RUST_MIN_STACK=33554432 "$bin" --exact "$name" --test-threads=1`.
+
+```sh
+"$bin" --list | awk '/: test$/ && /late_cloud_discovery_preserves_the_local_draft|backend_handoff_|returning_to_cloud_replays|cloud_switch_wait_|held_visible_cloud_row|archived_cloud_task|in_app_resume_picker_uses_the_host_directory_from_local_and_cloud|backend_sessions_poll_three_sources|backend_sessions_parked_request|backend_cycling_waits/ {
+    sub(/: test$/, "")
+    print
+}'
+```
+
+All 23 passed in separate processes. In the initial 18-test group the unoptimized
+test binary overflowed its default stack during late Cloud discovery. With a
+32 MiB stack, 17 passed together and Insta rejected a repeated inline snapshot
+in the shared handoff helper. Both handoff cases passed individually with
+snapshot updates disabled.
+
 ## Build
 
 | Symptom | Cause | Fix | Ingredient | Source |

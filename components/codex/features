@@ -79,6 +79,7 @@ system_proxy_fallback        works
 tool_call_mcp_elicitation    works
 tool_suggest                 works
 tui_extensions_statusline    works
+tui_multi_backend            works  local resume and 23 simulated navigation checks passed on 10.9.5, live Cloud unverified
 tui_workspace                works
 ultrafast_mode               works
 unbounded_connection_retries works
