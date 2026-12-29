@@ -395,16 +395,25 @@ at the end says what each did and why it went.
 - **When to reconsider:** when the product measures CoreAudio output on 10.9 and links AudioUnit
   for it, or when upstream drops the recap.
 
-## 0022-sidebar-desktop-actions-unavailable.patch
+## 0022-sidebar-reveal-in-finder.patch
 
-- **What:** `codex-rs/tui/src/sidebar_file.rs` compiles out `LocalFile::perform`'s macOS body, so
-  macOS takes upstream's existing fallback for other platforms: the sidebar's "open" and "show in
-  Finder" report "Desktop actions unavailable".
-- **Why:** Codex 0.179.0's macOS body opens files only in apps at modern-macOS paths
-  (`/System/Applications/Preview.app` and the like), which 10.9 does not have, and its NSURL,
-  NSWorkspace and NSNumber sends have receivers Drydock cannot close without reviewed evidence
-  rows, so the strict Objective-C proof fails.
-- **Invariant kept:** the sidebar, its previews and its action labels are upstream's; only
-  performing an action is unavailable, through upstream's own message.
-- **When to reconsider:** when Drydock can draft evidence rows, or a user asks for show-in-Finder
-  on 10.9: write the rows and restore at least the reveal action.
+- **What changes.** The macOS sidebar offers Show in Finder. Direct viewer,
+  browser and default-app requests remain unavailable. The patch hides the
+  Open button and shortcut and keeps the other platforms' choices.
+- **Why.** The 0.180.0 handler combines reveal with viewer selection for
+  modern macOS. Mavericks lacks some of those app paths. The original 0.179
+  handler also had unresolved Objective-C receivers. Use the TUI's existing
+  Core Foundation dependency for the two URL conversions needed by reveal.
+- **File identity.** Check the original path and the path resolved from the
+  file reference against the inspected file, then check cancellation.
+  Pass the reference URL to `/usr/bin/open -R --`. Never fall back to opening
+  a path. Keep the independent NSURL expectation in the macOS tests.
+- **Verification.** On 10.9.5, `cargo test --lib` in an isolated harness for
+  the patched sidebar module passed both macOS tests with core-foundation
+  0.10.1. The harness supplied local adapters for the surrounding Codex APIs.
+  A manual call to `perform(Action::Reveal, …)` on `report #1.txt` changed the
+  Finder selection from a control file. An AppleScript comparison of the
+  selected item's POSIX path with the test path returned true.
+  Full TUI and compatibility checks remain UNVERIFIED.
+- **Revisit** when the sidebar's file identity rules change, including folder
+  reveal, or when the viewer checks and app locations are verified for 10.9.
