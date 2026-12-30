@@ -199,6 +199,16 @@ jobs:
           digest="$(sh "$SHIPYARD_SCRIPTS/release-state.sh")"
           sh "$SHIPYARD_SCRIPTS/release-state-record.sh" --notes-file "$BUILD/dist/RELEASE_NOTES.md" --digest "$digest"
 
+      - name: Use the pinned Mach-O readers for feeds and artifact checks
+        run: |
+          set -eu
+          CL="$(sh "$SHIPYARD_SCRIPTS/fetch_clang22.sh" components/clang-22)"
+          {
+            echo "LIPO=$CL/bin/llvm-lipo"
+            echo "OTOOL=$CL/bin/llvm-otool"
+            echo "NM=$CL/bin/llvm-nm"
+          } >> "$GITHUB_ENV"
+
       - name: Unsigned stand-in feeds (never published)
         if: steps.ver.outputs.publish != 'yes'
         env:
