@@ -108,6 +108,29 @@ test binary overflowed its default stack during late Cloud discovery. With a
 in the shared handoff helper. Both handoff cases passed individually with
 snapshot updates disabled.
 
+### Model catalog and lookup
+
+On 2026-12-30 on ultimate-hat (10.9.5), `codex features list` in
+`0.180.0-mavericks.5` reported `model_catalog_in_context`,
+`hide_model_catalog_in_context` and `model_catalog_lookup` as stable and true.
+With a fresh home per run and a loopback Responses provider using `gpt-5.5`,
+I ran `codex exec --ephemeral --skip-git-repo-check 'Return OK.'` with defaults
+and with each combination of `--enable` and `--disable` for the three flags.
+The fixture requested `list_agent_models` with `{}` whenever it appeared in
+the first request's tools and inspected the matching function output in the next request.
+
+| Settings | Observed on this build |
+| --- | --- |
+| Defaults | No inline catalog. The lookup returned 12 model choices. |
+| Context enabled and hiding disabled | The developer message contained `<model_catalog>` with six choices and “Additional model choices omitted.” |
+| Context disabled or hiding enabled | No inline catalog. |
+| Lookup enabled | The tool returned the same 12 choices for all four combinations of the context flags. |
+| Lookup disabled | The tool was absent for all four combinations. |
+
+All six inline choices appeared in the lookup. Both listings included reasoning
+efforts and defaults. These checks cover the installed catalog. Live account
+availability, remote refresh and launching agents with the listed models remain UNVERIFIED.
+
 ## Build
 
 | Symptom | Cause | Fix | Ingredient | Source |
