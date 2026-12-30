@@ -26,6 +26,7 @@ code_mode_host               works  patch 0009 finds the host beside a symlinked
 code_mode_host_grpc          works  gRPC over the host child's stdin and stdout, the same host patch 0009 finds
 code_mode_host_output_truncation works
 code_mode_interrupt          works
+command_sessions_world_state works  retained, exited and drained commands verified on 10.9.5
 compaction_image_budget      works
 computer_use                 works  inert here: the CLI only passes its requirements on to app-server clients, and the computer use itself runs in OpenAI's desktop app, which does not run on 10.9
 content_item_kinds           works
@@ -47,6 +48,7 @@ in_app_dictation             works  inert here: a gate for OpenAI's desktop app,
 in_app_local_automation      works  inert here: a gate for OpenAI's desktop app, which does not run on 10.9
 in_app_updates               works  inert here: a gate for OpenAI's desktop app, which does not run on 10.9
 in_app_voice                 works  inert here: a gate for OpenAI's desktop app, which does not run on 10.9
+incremental_exec_tools       works  Code Mode catalog changes and resume verified on 10.9.5
 incremental_tools            works
 incremental_tools_legacy     works
 incremental_tools_legacy_gcp works

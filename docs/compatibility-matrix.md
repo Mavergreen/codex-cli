@@ -131,6 +131,34 @@ All six inline choices appeared in the lookup. Both listings included reasoning
 efforts and defaults. These checks cover the installed catalog. Live account
 availability, remote refresh and launching agents with the listed models remain UNVERIFIED.
 
+### Command sessions and incremental tool updates
+
+On 2026-12-30 on 10.9.5, I ran the installed `0.180.0-mavericks.5` with
+`codex exec --ephemeral --skip-git-repo-check` against a loopback Responses
+fixture. It called `exec_command` with a 250 ms yield and
+`printf begin-test; sleep 4; printf end-test; exit 7`, then polled the returned
+session with `write_stdin`. The first output was `begin-test`. The poll returned
+`end-test` and exit code 7. The requests showed `<command_sessions>running 63587</command_sessions>`
+and then `<command_sessions>none</command_sessions>`. With
+`--disable command_sessions_world_state` the same outputs and exit code arrived
+without either marker.
+
+For the patched 0.180.0 native source, I built `test_stdio_server` and ran
+`sh build/cargo-dev.sh test --locked --target x86_64-apple-darwin -p codex-core --test all --no-run`.
+From `codex-rs/core`, with the native binaries and test server supplied through
+`CARGO_BIN_EXE_*`, I selected cases with
+`"$bin" --list | grep -E 'suite::scenarios::(command_sessions|exec_tools)::'`
+and ran each with `"$bin" --exact "$name" --nocapture --test-threads=1`.
+
+- Six Code Mode cases passed. They covered incremental catalog additions and
+  removals in both message formats, helper signature changes and catalog format
+  changes on resume.
+- The command-session case checked retention through compaction, exit, draining
+  and restart. Its snapshot first differed by three extra
+  `mcp__computer_use_macosx` entries. After `unset CODEX_MAVERGREEN_COMPUTER_USE`
+  in the test shell to omit the optional server supplied by patch 0020, all
+  seven cases printed `1 passed; 0 failed` with unchanged snapshots.
+
 ## Build
 
 | Symptom | Cause | Fix | Ingredient | Source |
