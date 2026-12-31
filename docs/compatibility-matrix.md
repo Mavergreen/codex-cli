@@ -159,6 +159,37 @@ and ran each with `"$bin" --exact "$name" --nocapture --test-threads=1`.
   in the test shell to omit the optional server supplied by patch 0020, all
   seven cases printed `1 passed; 0 failed` with unchanged snapshots.
 
+### Additional 0.180.0 checks on Mavericks
+
+On 2026-12-30 I ran the native core and TUI test binaries on 10.9.5 with
+`INSTA_UPDATE=no`, `RUST_MIN_STACK=33554432`, disposable home directories and
+`CODEX_MAVERGREEN_COMPUTER_USE` unset. Each invocation used
+`"$bin" --exact "$name" --test-threads=1`. The filters below refer to
+`"$bin" --list`.
+
+| Filter | Observed |
+| --- | --- |
+| `sequential_cutoff` | Both cases passed for complete reasoning summaries and omission for a non-OpenAI provider. |
+| `freeform_async_message_follows_tool_mode` | All 12 passed, including disabled deferral and namespace overrides. |
+| `cloud_preference_preserves_executor_aliases_and_description_budget` | Both cases passed with and without descriptions. |
+| `gateway_tests::` and `gcp_tests::` | Three gateway cases and one GCP case passed. Live sign-in remains UNVERIFIED. |
+| `daemon_menu::tests::` | Three passed. The confirmation snapshot expected v0.0.0 and displayed v0.180.0. |
+| `pets::model::tests::custom_pet` | Ten passed, including loading a custom manifest. Creation remains UNVERIFIED. |
+
+In `gh run view 52772196895 --attempt 2 --log`, the Mavericks VM reported
+“the running daemon was restarted” and then `"status":"noUpdate"`.
+This covers the managed update path. A scheduled background update remains UNVERIFIED.
+
+I ran `codex exec --skip-git-repo-check --enable goals 'Answer OK.'` from the
+installed 0.180.0-mavericks.5 package against a loopback Responses provider
+using the gpt-5.5 catalog entry. The first request listed `goals` in deferred
+namespaces. With `--disable defer_goal_tools`, the inline namespace contained
+`create_goal`, `get_goal` and `update_goal`. Neither run created a goal.
+
+In an isolated home with 0.180.0-mavericks.4, `codex features list` reported
+`statsig_gates` false. Adding `--enable statsig_gates` reported true.
+Live gate evaluation remains UNVERIFIED.
+
 ## Build
 
 | Symptom | Cause | Fix | Ingredient | Source |

@@ -29,12 +29,18 @@ code_mode_interrupt          works
 command_sessions_world_state works  retained, exited and drained commands verified on 10.9.5
 compaction_image_budget      works
 computer_use                 works  inert here: the CLI only passes its requirements on to app-server clients, and the computer use itself runs in OpenAI's desktop app, which does not run on 10.9
+concurrent_reasoning_summaries works  summary completion and provider gating verified in native core tests
 content_item_kinds           works
 daemon_auto_start            works  patches 0012 and 0013 keep the daemon on the Mavergreen channel
+daemon_updates               works  patch 0013 and Mavericks VM update and restart check
+defer_async_user_messaging   works  direct, mixed and Code Mode deferral verified in native core tests
+defer_goal_tools             works  deferred and inline tool listings verified with a loopback provider
 deferred_tool_world_state    works
 enable_request_compression   works
 external_agent_memory_import works  selected project files and scope verified through app-server on 10.9.5
 fast_mode                    works
+gateway_setup_wizard         works  local setup and selection verified in native TUI tests
+gcp_setup_wizard             works  menu gating and setup flow verified in native TUI tests
 goals                        works
 guardian_approval            works
 guardian_include_additional_context works
@@ -51,7 +57,6 @@ in_app_voice                 works  inert here: a gate for OpenAI's desktop app,
 incremental_exec_tools       works  Code Mode catalog changes and resume verified on 10.9.5
 incremental_tools            works
 incremental_tools_legacy     works
-incremental_tools_legacy_gcp works
 instant_interrupt            works
 login_shell_package_path     works
 mcp_connection_sharing       works  one modern stdio process for matching launch directories within an app server
@@ -63,7 +68,9 @@ model_catalog_in_context     works  inline choices verified with hiding disabled
 model_catalog_lookup         works  list_agent_models returned the expanded choices
 multi_agent                  works
 network_proxy                works  probably: its Seatbelt rules are among those patches 0006 and 0007 keep parseable on 10.9
+omit_skill_descriptions      works  catalog description budget verified in native core tests
 pets                         works  picker, persistence and image output verified with Mavericks WezTerm
+pets_creation                deferred  custom pet loading works, but no creation flow verified on 10.9
 plugin_sharing               works
 plugins                      works
 prediction_preserve_parent_tools works
@@ -80,6 +87,7 @@ shell_zsh_fork               deferred  needs OpenAI's patched zsh, which no buil
 skill_mcp_dependency_install works
 skill_search                 works
 sleep_tool                   works
+statsig_gates                deferred  off by default, no live gate evaluation verified for this package
 system_proxy_fallback        works
 tool_call_mcp_elicitation    works
 tool_suggest                 works
