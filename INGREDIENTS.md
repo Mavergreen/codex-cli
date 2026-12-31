@@ -333,6 +333,9 @@ a Codex bump updates it here along with the DIGEST in `components/codex/version`
 ## Conformance deviations
 
 - self-upstream-exclude:diagnostics/mio-compat/**: these standalone probes test Mio wakeups on Mavericks. The launcher package neither builds nor ships them. Reconsider if the launcher build or package ever uses them.
+- self-upstream-exclude:components/codex/features: the upstream feature parity ledger is read only by the advisory parity report; the launcher package neither builds nor ships it. Reconsider if packaging ever reads or ships it.
+- self-upstream-exclude:components/codex/parity-review.md: upstream parity review notes are read only by the advisory parity report; the launcher package neither builds nor ships them. Reconsider if packaging ever reads or ships them.
+- self-upstream-exclude:docs/compatibility-matrix.md: Mavericks compatibility documentation is never built or shipped by the launcher package. Reconsider if packaging ever ships it.
 - self-upstream-exclude:patches/**: the patches change only the Codex build, which builds.yml publishes to the codex-builds channel; the pkg carries no Codex binary, so a Codex bump that rebases a patch must not cut a pkg. Reconsider if the pkg ever bakes in Codex
 - self-upstream-exclude:packaging/build-codex-package.sh: it packages the Codex build for the channel (build/build-id.sh's STATE), never the pkg. Reconsider if the pkg ever bakes in Codex
 - self-upstream-exclude:objc/**: the reviewed Objective-C evidence describes the Codex binaries on the channel, and Codex bumps refresh it; the pkg carries no Codex binary. Reconsider if the pkg ever bakes in Codex
