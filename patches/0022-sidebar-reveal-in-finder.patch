@@ -388,3 +388,50 @@ index e66afad..304a3e1 100644
 -        || app.starts_with("/System/Applications")
 -        || app.starts_with("/System/Volumes/Preboot/Cryptexes/App/System/Applications")
 -}
+diff --git a/codex-rs/tui/src/app/sidebar_document_tests.rs b/codex-rs/tui/src/app/sidebar_document_tests.rs
+--- a/codex-rs/tui/src/app/sidebar_document_tests.rs
++++ b/codex-rs/tui/src/app/sidebar_document_tests.rs
+@@ -748,5 +748,17 @@
+     let _ = side_frame(&mut app, &mut tui, Size::new(160, 20))?;
+     let doc = app.focused_document().unwrap();
+-    for ch in ['o', 'f'] {
++    #[cfg(target_os = "macos")]
++    {
++        assert!(
++            doc.path_actions
++                .desktop_key(KeyCode::Char('o').into(), &app.keymap)
++                .is_none()
++        );
++    }
++    #[cfg(target_os = "macos")]
++    let shortcuts = ['f'];
++    #[cfg(not(target_os = "macos"))]
++    let shortcuts = ['o', 'f'];
++    for ch in shortcuts {
+         let action = doc
+             .path_actions
+@@ -1064,8 +1076,9 @@
+         })
+     };
++    let available = [!cfg!(target_os = "macos"), true];
+     assert_eq!(shortcuts(&app), [false, false]);
+     let refreshed = side_frame(&mut app, &mut tui, size)?;
+     assert!(refreshed.contains("New contents"), "{refreshed}");
+-    assert_eq!(shortcuts(&app), [true, true]);
++    assert_eq!(shortcuts(&app), available);
+
+     // Clicking the current tab's footer supersedes unresolved navigation.
+@@ -1094,5 +1107,5 @@
+     let failed = side_frame(&mut app, &mut tui, size)?;
+     assert!(!failed.contains("copy path"), "{failed}");
+-    assert_eq!(shortcuts(&app), [true, true]);
++    assert_eq!(shortcuts(&app), available);
+     let (tx, rx) = oneshot::channel();
+     app.sidebar_mut()
+@@ -1106,5 +1119,5 @@
+     side_frame(&mut app, &mut tui, size)?;
+     assert!(tx.is_closed());
+-    assert_eq!(shortcuts(&app), [true, true]);
++    assert_eq!(shortcuts(&app), available);
+     server.shutdown().await?;
+     Ok(())

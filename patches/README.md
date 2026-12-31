@@ -414,6 +414,14 @@ at the end says what each did and why it went.
   A manual call to `perform(Action::Reveal, …)` on `report #1.txt` changed the
   Finder selection from a control file. An AppleScript comparison of the
   selected item's POSIX path with the test path returned true.
-  Full TUI and compatibility checks remain UNVERIFIED.
+  On 2026-12-30, the native build passed both Objective-C proofs and
+  compatibility guards. In Mavericks WezTerm with a loopback provider and
+  `--disable daemon_auto_start`, I sent `f` and then SGR mouse events to the
+  sidebar. After resetting Finder to `control.txt` before each check,
+  `osascript` reported the selection as `report.txt` in both cases.
+  `sh build/cargo-dev.sh test --locked --target x86_64-apple-darwin -p codex-tui --lib -- --test-threads=1 sidebar_file:: sidebar_document:: path_actions_tests::`
+  reported 19 passed and 0 failed with `INSTA_UPDATE=no`. The image and
+  refresh checks expect Finder to stay available and Open to remain absent.
+  The full TUI suite and hosted cross-build remain UNVERIFIED.
 - **Revisit** when the sidebar's file identity rules change, including folder
   reveal, or when the viewer checks and app locations are verified for 10.9.
